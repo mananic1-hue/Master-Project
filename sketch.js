@@ -4,15 +4,6 @@ function setup() {
 
 function draw() {
   background(130, 130, 121);
-  fill(94, 158, 227);
-  rect(35,0,1200,84);
-  rect(35,80,1200,670-90,84);
-  fill(79, 73, 73);
-  rect(475,10,300,60);
-
-  textSize(20);
-  text("Hello World", 0, 0);
-   background(130, 130, 121);
 
   // =========================
   // MAIN BLUE BACKGROUND
@@ -145,7 +136,7 @@ function draw() {
   // =========================
   textSize(42);
   textAlign(CENTER, CENTER);
-  text("🙂", 265, 472);
+  text("", 265, 472);
 
 
   // =========================
@@ -182,24 +173,5 @@ function draw() {
   text("Play Again", 932, 552);
 
 
-  // =========================
-  // RESTART ICON
-  // =========================
-  fill(255, 0, 0);
-  ellipse(932, 620, 70);
 
-  fill(0);
-  ellipse(932, 620, 50);
-
-  // Cover part of circle to create restart shape
-  fill(255, 0, 0);
-  rect(932, 585, 40, 35);
-
-  // Arrow head
-  triangle(
-    960, 595,
-    975, 610,
-    960, 620
-  );
-}
 }
