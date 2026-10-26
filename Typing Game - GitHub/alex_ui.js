@@ -4,6 +4,12 @@
   Canvas: 1280 x 670
   Made with p5.js only.
 
+  How to read this file:
+  - Lesson text is in the LESSON DATA section near the top.
+  - Screen functions draw what the learner sees.
+  - Input functions handle clicks and key presses near the bottom.
+  - Most x, y, width, and height values are canvas pixel positions.
+
   Features:
   - Lessons page
   - Selectable lesson categories
@@ -25,37 +31,58 @@
 const CANVAS_W = 1280;
 const CANVAS_H = 670;
 
+// These variables are the app's shared state. p5.js calls draw() repeatedly,
+// so changing this state is how input handlers update what the learner sees.
+// currentScreen selects the view draw() renders.
 let currentScreen = "lessons";
 
+// Lesson identity uses an ID; group and section positions are zero-based
+// array indexes (so group 0 is displayed to the learner as Level 1).
 let selectedLesson = "keys1";
 let selectedGroup = 0;
 let selectedSection = 0;
 
+// currentWords keeps word/paragraph boundaries for display. currentSequence
+// flattens those words to individual characters (including spaces/newlines),
+// and currentStep is the index of the next character the learner must type.
 let currentSequence = [];
 let currentStep = 0;
 let currentWords = [];
+
+// Completion shape: completedLevels[lessonID][groupIndex][sectionIndex].
+// Each innermost boolean records whether that section has been completed.
 let completedLevels = {};
 
+// Feedback is timed using p5's elapsed milliseconds; draw() clears it after
+// feedbackUntil, avoiding a separate browser timer.
 let feedback = "";
 let feedbackType = "";
 let feedbackUntil = 0;
+// Streak values describe the current lesson section; mistakes are separate
+// from testErrors so lesson and test statistics do not affect one another.
 let correctStreak = 0;
 let bestCorrectStreak = 0;
 let lessonMistakes = 0;
 
+// testMode reuses the exercise view for a full passage instead of one lesson.
 let testMode = false;
 let testErrors = 0;
 let testStartTime = 0;
 let videoPlaying = false;
+// The virtual Shift state applies to the next virtual letter only.
 let virtualShift = false;
 
-// Stores clickable areas for buttons and keyboard keys.
+// Every frame, drawing helpers add rectangles here for clickable controls.
+// mousePressed() checks these same rectangles against the pointer position.
 let hitboxes = [];
 
 // --------------------------------------------------
 // 2. LESSON DATA
 // --------------------------------------------------
 
+// Data structure: lesson ID -> lesson -> groups (levels) -> sections -> words.
+// The arrays determine the order shown and used for progression. A section
+// is stored as words so lesson view can show words while practice can flatten it.
 const lessons = {
   keys1: {
     name: "Learn the Keys 1",
@@ -148,28 +175,45 @@ const lessons = {
   }
 };
 
+/**
+ * Convert a section's words into the character-by-character answer sequence.
+ * Spaces are included so learners must type the gaps between words too.
+ */
 function buildTypingSequence(words) {
+  // Joining inserts the spaces the learner needs to type; splitting gives
+  // answerKey() one expected character at each currentStep.
   return words.join(" ").split("");
 }
 
+/**
+ * Restore saved section completion while matching it to the current lesson data.
+ * Older saves that stored one boolean per group are expanded to each section.
+ */
 function loadCompletedLevels() {
   let savedProgress = {};
 
   try {
+    // localStorage is browser-specific and may be empty on a first visit.
     const storedProgress = localStorage.getItem("typingLessonProgress");
     savedProgress = storedProgress ? JSON.parse(storedProgress) : {};
   } catch (error) {
+    // A malformed or unavailable save should not prevent the lessons loading.
     console.error("Unable to load saved lesson progress.", error);
   }
 
+  // Ignore valid JSON values that are not an object of saved lesson records.
   if (!savedProgress || typeof savedProgress !== "object") {
     savedProgress = {};
   }
 
+  // Build fresh progress from the current lesson definitions. This also
+  // supplies false values for sections missing from an older saved version.
   for (const lessonID of Object.keys(lessons)) {
     const savedGroups = savedProgress[lessonID];
     completedLevels[lessonID] = lessons[lessonID].groups.map(
       (group, index) => {
+        // Older data may have a single boolean for an entire group; treat it
+        // as the completion state of every section in that group.
         const savedGroup = Array.isArray(savedGroups)
           ? savedGroups[index]
           : undefined;
@@ -178,6 +222,8 @@ function loadCompletedLevels() {
           return group.sections.map(() => savedGroup);
         }
 
+        // Accept a saved section only when its value is actually boolean.
+        // Missing, malformed, or newly-added sections start as incomplete.
         return group.sections.map((section, sectionIndex) => (
           Array.isArray(savedGroup) &&
           typeof savedGroup[sectionIndex] === "boolean"
@@ -189,8 +235,10 @@ function loadCompletedLevels() {
   }
 }
 
+/** Persist the in-memory lesson/group/section completion map in this browser. */
 function saveCompletedLevels() {
   try {
+    // Store the entire small progress map as JSON under one stable key.
     localStorage.setItem(
       "typingLessonProgress",
       JSON.stringify(completedLevels)
@@ -204,9 +252,11 @@ function saveCompletedLevels() {
 // 3. P5.JS SETUP
 // --------------------------------------------------
 
+/** Initialize saved progress and the fixed-size canvas before the draw loop. */
 function setup() {
   loadCompletedLevels();
   createCanvas(CANVAS_W, CANVAS_H);
+  // Set a consistent baseline for all later text and rectangle drawing.
   textFont("Trebuchet MS");
   textAlign(CENTER, CENTER);
   rectMode(CORNER);
@@ -216,8 +266,10 @@ function setup() {
 // 4. MAIN DRAW FUNCTION
 // --------------------------------------------------
 
+/** p5.js calls this continuously; each frame redraws the active screen. */
 function draw() {
-  // Reset clickable areas every frame.
+  // Buttons are re-created while drawing; discard last frame's locations so
+  // clicks always match the controls currently visible on the active screen.
   hitboxes = [];
 
   background("#D0D0D0");
@@ -237,10 +289,12 @@ function draw() {
 // 5. GENERAL DRAWING HELPERS
 // --------------------------------------------------
 
+/** Paint a horizontal color blend as narrow adjacent rectangles. */
 function drawGradient(x, y, w, h, startColor, endColor) {
   const steps = 50;
 
   for (let i = 0; i < steps; i++) {
+    // lerpColor blends endpoints from 0 (start) through 1 (end).
     let amount = i / (steps - 1);
     let col = lerpColor(
       color(startColor),
@@ -251,6 +305,7 @@ function drawGradient(x, y, w, h, startColor, endColor) {
     noStroke();
     fill(col);
 
+    // Slightly overlap adjacent strips to prevent hairline gaps on the canvas.
     rect(
       x + (i * w) / steps,
       y,
@@ -260,6 +315,10 @@ function drawGradient(x, y, w, h, startColor, endColor) {
   }
 }
 
+/**
+ * Draw a labeled control and register its rectangle for mouse interaction.
+ * Optional styles live in options; action and data are dispatched on a click.
+ */
 function drawButton(
   x,
   y,
@@ -269,6 +328,9 @@ function drawButton(
   action,
   options = {}
 ) {
+  // x/y set the top-left corner; w/h set the size in canvas pixels.
+  // Use a default when an option is absent; each screen can override only
+  // the styles it needs rather than repeating every visual setting.
   const bg = options.bg || "#FFFFFF";
   const fg = options.fg || "#111111";
   const border = options.border || "#555555";
@@ -290,7 +352,8 @@ function drawButton(
 
   textStyle(NORMAL);
 
-  // Register the button for mouse input.
+  // Store the same bounds used to draw the control. data carries an optional
+  // ID/index (for example, which lesson or group was clicked).
   hitboxes.push({
     x: x,
     y: y,
@@ -301,8 +364,9 @@ function drawButton(
   });
 }
 
+/** Draw the shared navigation bar and the page title. */
 function drawHeader(title) {
-  // Header background.
+  // Draw the background first so the controls and title sit on top of it.
   drawGradient(
     20, 12,
     1240, 72,
@@ -310,13 +374,13 @@ function drawHeader(title) {
     "#83A6D7"
   );
 
-  // Header border.
+  // Outline the gradient bar.
   noFill();
   stroke("#222222");
   strokeWeight(2);
   rect(20, 12, 1240, 72);
 
-  // Navigation buttons.
+  // Left side: open lessons or start a typing test.
   drawButton(
     38, 25, 145, 46,
     "LESSONS",
@@ -343,7 +407,7 @@ function drawHeader(title) {
     }
   );
 
-  // Header title.
+  // Center: show the current screen's title.
   noStroke();
   fill("#111111");
   textSize(30);
@@ -351,7 +415,7 @@ function drawHeader(title) {
   text(title, 650, 48);
   textStyle(NORMAL);
 
-  // Home button.
+  // Right side: return to the lesson list.
   drawButton(
     1175, 23, 55, 50,
     "⌂",
@@ -365,6 +429,7 @@ function drawHeader(title) {
   );
 }
 
+/** Draw the shared background panel used by lesson, practice, and result views. */
 function drawWorkspace() {
   noStroke();
   fill("#CECECE");
@@ -372,13 +437,22 @@ function drawWorkspace() {
   rect(25, 96, 1230, 550, 8);
 }
 
+/**
+ * Draw either a count-based progress bar or one whose segment states are given
+ * explicitly as booleans.
+ */
 function drawProgressBar(x, y, w, h, total, completed) {
+  // There is no useful segment width when the requested count is zero.
   if (total <= 0) return;
 
   const gap = 3;
+  // Divide the remaining width equally after reserving gaps between segments.
   const segmentWidth = (w - gap * (total - 1)) / total;
 
+  // Draw one rectangle for each unit of progress.
   for (let i = 0; i < total; i++) {
+    // Some callers pass a boolean array (individual section states); others
+    // pass a count (the first N units are complete).
     const isComplete = Array.isArray(completed)
       ? completed[i]
       : i < completed;
@@ -401,6 +475,7 @@ function drawProgressBar(x, y, w, h, total, completed) {
   }
 }
 
+/** Show readable labels for non-printing keys in learner feedback. */
 function displayKey(key) {
   if (key === " ") return "SPACE";
   if (key === "\n") return "ENTER";
@@ -411,13 +486,16 @@ function displayKey(key) {
 // 6. LESSONS SCREEN
 // --------------------------------------------------
 
+/** Render lesson choices, each level's section progress, and its start control. */
 function drawLessonsScreen() {
+  // Add the shared page layout, then show lesson choices and level cards.
   drawHeader("Typing Lessons");
   drawWorkspace();
 
+  // Use the object keys as stable IDs and the lesson object for display data.
   const lessonIDs = Object.keys(lessons);
 
-  // Left side: lesson categories.
+  // Left column: clicking a category changes the selected lesson.
   const sideX = 65;
   const sideW = 365;
   const sideH = 82;
@@ -428,6 +506,7 @@ function drawLessonsScreen() {
     const id = lessonIDs[i];
     const lesson = lessons[id];
 
+    // The constant row height plus gap keeps each category evenly spaced.
     const y = sideStartY + i * (sideH + sideGap);
     const active = selectedLesson === id;
 
@@ -448,7 +527,7 @@ function drawLessonsScreen() {
     );
   }
 
-  // Right side: lesson group panel.
+  // Right panel: list the levels for the selected lesson.
   drawGradient(
     475, 120,
     735, 495,
@@ -472,7 +551,7 @@ function drawLessonsScreen() {
 
   const selected = lessons[selectedLesson];
 
-  // Draw each group card.
+  // Each group gets a card, a start action, and one progress segment per section.
   for (let i = 0; i < selected.groups.length; i++) {
     const group = selected.groups[i];
 
@@ -481,13 +560,13 @@ function drawLessonsScreen() {
     const cardW = 655;
     const cardH = 113;
 
-    // Card.
+    // Each card is positioned using the group's index in the list.
     fill("#FFFFFF");
     stroke("#707070");
     strokeWeight(1.5);
     rect(cardX, cardY, cardW, cardH, 15);
 
-    // Group number.
+    // Display a human-friendly number; array indexes start at zero.
     noStroke();
     fill("#111111");
     textSize(34);
@@ -508,7 +587,7 @@ function drawLessonsScreen() {
 
     textAlign(CENTER, CENTER);
 
-    // Start button.
+    // Pass this group's index to startGroup() when clicked.
     drawButton(
       cardX + 505,
       cardY + 19,
@@ -525,7 +604,7 @@ function drawLessonsScreen() {
       }
     );
 
-    // Each segment represents one short section in this level.
+    // Show completion separately for every section in the level.
     drawProgressBar(
       cardX + 85,
       cardY + 78,
@@ -560,20 +639,22 @@ function drawLessonsScreen() {
 // 7. VIDEO PLACEHOLDER SCREEN
 // --------------------------------------------------
 
+/** Show the selected section's introduction and controls before practice. */
 function drawVideoScreen() {
+  // The selection indexes identify which title and section introduction to show.
   const lesson = lessons[selectedLesson];
   const group = lesson.groups[selectedGroup];
 
   drawHeader(group.title + " · Section " + (selectedSection + 1));
   drawWorkspace();
 
-  // White video screen.
+  // Main white panel stands in for a video player.
   fill("#F7F7F7");
   stroke("#FFFFFF");
   strokeWeight(8);
   rect(205, 145, 870, 405);
 
-  // Placeholder content.
+  // This text changes when the play button is clicked.
   noStroke();
   fill("#333333");
   textSize(34);
@@ -609,7 +690,7 @@ function drawVideoScreen() {
     );
   }
 
-  // Play button.
+  // Draw the play icon.
   fill("#FFFFFF");
   stroke("#222222");
   strokeWeight(5);
@@ -620,7 +701,7 @@ function drawVideoScreen() {
   textSize(39);
   text("▶", 645, 405);
 
-  // Transparent clickable play area.
+  // Invisible rectangle that makes the play icon respond to clicks.
   hitboxes.push({
     x: 585,
     y: 350,
@@ -629,7 +710,7 @@ function drawVideoScreen() {
     action: "playVideo"
   });
 
-  // Skip Video button.
+  // Let the learner skip the introduction and start typing.
   drawButton(
     520, 565,
     240, 53,
@@ -657,9 +738,12 @@ function drawVideoScreen() {
 // 8. START A LESSON
 // --------------------------------------------------
 
+/** Select the first unfinished section in a group and open its introduction. */
 function startGroup(groupIndex) {
   selectedGroup = groupIndex;
   const groupProgress = completedLevels[selectedLesson][groupIndex];
+  // Resume at the first unfinished section; if every section is done, start
+  // from the beginning so the learner can practice the level again.
   const nextSection = groupProgress.findIndex(isComplete => !isComplete);
   selectedSection = nextSection === -1 ? 0 : nextSection;
 
@@ -670,13 +754,20 @@ function startGroup(groupIndex) {
   currentScreen = "video";
 }
 
+/**
+ * Load a section and reset all per-section typing, feedback, and streak state.
+ * The completion map is intentionally left untouched.
+ */
 function loadLessonSection(sectionIndex) {
   selectedSection = sectionIndex;
+  // Copy the data array so runtime operations cannot mutate the lesson catalog.
   currentWords = [
     ...lessons[selectedLesson].groups[selectedGroup].sections[sectionIndex]
   ];
+  // Convert words to the exact sequence compared by both input methods.
   currentSequence = buildTypingSequence(currentWords);
 
+  // A new section starts at the first character with clean feedback/statistics.
   currentStep = 0;
   feedback = "";
   feedbackType = "";
@@ -687,8 +778,10 @@ function loadLessonSection(sectionIndex) {
   virtualShift = false;
 }
 
+/** Advance to the next unfinished section, or restart the group if all are done. */
 function startNextLessonSection() {
   const groupProgress = completedLevels[selectedLesson][selectedGroup];
+  // Find the next section that has not yet been marked complete.
   const nextSection = groupProgress.findIndex(isComplete => !isComplete);
 
   if (nextSection >= 0) {
@@ -701,7 +794,10 @@ function startNextLessonSection() {
   currentScreen = "exercise";
 }
 
+/** Bypass the placeholder introduction and begin the selected section. */
 function skipVideo() {
+  // The section was already loaded when its group was selected; only switch
+  // the view and ensure the prompt starts at its first character.
   currentStep = 0;
   feedback = "";
   feedbackType = "";
@@ -712,7 +808,9 @@ function skipVideo() {
 // 9. VIRTUAL KEYBOARD
 // --------------------------------------------------
 
+/** Draw one on-screen key, highlighting the expected key and registering input. */
 function drawVirtualKey(x, y, w, h, label, active) {
+  // The expected key gets feedback coloring; inactive keys retain a neutral style.
   if (active && feedbackType === "bad") {
     fill("#F2A5A5");
     stroke("#C33A3A");
@@ -752,19 +850,26 @@ function drawVirtualKey(x, y, w, h, label, active) {
   });
 }
 
+/** Translate a displayed key label into the character the typing sequence uses. */
 function getVirtualKeyValue(label) {
+  // Convert display-only names back into the actual characters in the sequence.
   if (label === "SPACE") return " ";
   if (label === "ENTER") return "\n";
   if (label === "." || label === "," || label === "?" || label === "!") {
     return label;
   }
 
+  // Letter labels are uppercase for display, but normally input lowercase.
+  // Shift makes the next virtual letter uppercase; answerKey resets the flag.
   return virtualShift ? label : label.toLowerCase();
 }
 
+/** Arrange the virtual keys and highlight the key expected at the current step. */
 function drawVirtualKeyboard() {
+  // Tests need more vertical room for the passage, so move their keyboard down.
   const target = currentSequence[currentStep];
   const yOffset = testMode ? 55 : 0;
+  // Show the Shift key as needed for uppercase letters and shifted punctuation.
   const needsShift = (
     target >= "A" && target <= "Z"
   ) || target === "!" || target === "?";
@@ -782,7 +887,8 @@ function drawVirtualKeyboard() {
   const keyH = 43;
   const gap = 6;
 
-  // Row 1.
+  // Center each row independently because the rows contain different numbers
+  // of keys. The formula subtracts half the row width from the canvas center.
   let x1 = 640 - (row1.length * keyW
                    + (row1.length - 1) * gap) / 2;
 
@@ -797,7 +903,7 @@ function drawVirtualKeyboard() {
     );
   }
 
-  // Row 2.
+  // The home row is shorter, so calculate its own centered starting position.
   let x2 = 640 - (row2.length * keyW
                    + (row2.length - 1) * gap) / 2;
 
@@ -812,7 +918,7 @@ function drawVirtualKeyboard() {
     );
   }
 
-  // Row 3.
+  // Center the bottom letter row using its own key count as well.
   let x3 = 640 - (row3.length * keyW
                    + (row3.length - 1) * gap) / 2;
 
@@ -827,7 +933,7 @@ function drawVirtualKeyboard() {
     );
   }
 
-  // Shift, space, punctuation, and paragraph-break keys.
+  // The bottom row includes controls that do not fit in the letter rows.
   drawButton(
     260,
     444 + yOffset,
@@ -880,12 +986,18 @@ function drawVirtualKeyboard() {
   }
 }
 
+/**
+ * Wrap the test passage to the available width and color each character by
+ * whether it is already typed, currently expected, or still upcoming.
+ */
 function drawTestPassage() {
   const left = 145;
   const top = 165;
   const maxWidth = 990;
   const lineHeight = 39;
   const paragraphGap = 15;
+  // sequenceIndex must track the same character order as currentSequence,
+  // including spaces and each paragraph-separating newline.
   let sequenceIndex = 0;
   let y = top;
 
@@ -894,19 +1006,25 @@ function drawTestPassage() {
   textAlign(LEFT, CENTER);
 
   for (const paragraph of currentWords) {
+    // Build visual lines as {character, index} entries. Keeping the original
+    // sequence index lets wrapped text highlight the correct next character.
     const lines = [];
     let currentLine = [];
     let lineWidth = 0;
     const words = paragraph.split(" ");
 
+    // Add words until the next one would go past the passage's width.
     for (let wordIndex = 0; wordIndex < words.length; wordIndex++) {
       const word = words[wordIndex];
       const wordWidth = [...word].reduce(
+        // Measure one character at a time, matching how the passage is drawn.
         (width, character) => width + textWidth(character),
         0
       );
       const spaceWidth = currentLine.length > 0 ? textWidth(" ") : 0;
 
+      // Keep whole words together when possible; the inserted wrap space still
+      // maps to the same space character in the passage's typing sequence.
       if (lineWidth + spaceWidth + wordWidth > maxWidth && currentLine.length > 0) {
         currentLine.push({ character: " ", index: sequenceIndex });
         sequenceIndex++;
@@ -926,14 +1044,18 @@ function drawTestPassage() {
       }
     }
 
+    // Keep the final line, even when the paragraph did not need wrapping.
     lines.push(currentLine);
 
+    // Draw the prepared lines. Wrapping changes positions, not typing order.
     for (const lineCharacters of lines) {
       let x = left;
 
       for (const item of lineCharacters) {
         const characterWidth = textWidth(item.character);
 
+        // The colors distinguish completed input, the current target, and
+        // future text without changing the source passage.
         if (item.index < currentStep) {
           fill("#247A27");
         } else if (item.index === currentStep) {
@@ -957,6 +1079,8 @@ function drawTestPassage() {
       y += lineHeight;
     }
 
+    // currentSequence joins paragraphs with "\n"; advance over that newline
+    // before the next paragraph so visual indexes continue to line up.
     sequenceIndex++;
     y += paragraphGap;
   }
@@ -964,11 +1088,15 @@ function drawTestPassage() {
   textAlign(CENTER, CENTER);
 }
 
+/** Center the active lesson word and mark typed, next, and remaining letters. */
 function drawCurrentWord() {
+  // Count spaces already typed to determine which word is currently active.
   const wordIndex = currentSequence
     .slice(0, currentStep)
     .filter(key => key === " ").length;
   const word = currentWords[wordIndex] || "";
+  // Find this word's first character in the flattened sequence so currentStep
+  // can be converted to a character offset within the displayed word.
   const wordStart = currentSequence.lastIndexOf(" ", currentStep - 1) + 1;
   const typedCharacters = Math.max(
     0,
@@ -979,6 +1107,7 @@ function drawCurrentWord() {
   textSize(40);
   textStyle(BOLD);
 
+  // Measure each glyph first so the whole word can be centered as one unit.
   const characterWidths = word.split("").map(character => textWidth(character));
   const wordWidth = characterWidths.reduce(
     (total, width) => total + width,
@@ -989,6 +1118,8 @@ function drawCurrentWord() {
   for (let i = 0; i < word.length; i++) {
     const characterWidth = characterWidths[i];
 
+    // Mark the prefix already entered, underline the next letter, and leave
+    // the remainder dark to make the learner's position obvious.
     if (i < typedCharacters) {
       fill("#247A27");
     } else if (i === typedCharacters) {
@@ -1020,7 +1151,9 @@ function drawCurrentWord() {
 // 10. TYPING EXERCISE SCREEN
 // --------------------------------------------------
 
+/** Render practice/test prompts, keyboard, feedback, progress, and navigation. */
 function drawExerciseScreen() {
+  // Expire temporary feedback by comparing p5's elapsed time with its deadline.
   if (feedbackUntil > 0 && millis() >= feedbackUntil) {
     feedback = "";
     feedbackType = "";
@@ -1039,11 +1172,12 @@ function drawExerciseScreen() {
     return;
   }
 
+  // Cache the current expected character and section total for this frame's UI.
   const target = currentSequence[currentStep];
   const completedSectionCount = completedLevels[selectedLesson][selectedGroup]
     .filter(Boolean).length;
 
-  // Main instruction card.
+  // Main prompt area. The test card is taller because it contains a passage.
   fill("#FFFFFF");
   stroke(
     feedbackType === "bad" && millis() < feedbackUntil
@@ -1053,6 +1187,8 @@ function drawExerciseScreen() {
         : "#222222"
   );
   strokeWeight(feedbackType === "bad" ? 3 : 1.5);
+  // Choose a card size: the test needs room for the full passage.
+  // Tests show the passage; lessons show only the word currently being typed.
   if (testMode) {
     rect(105, 110, 1070, 225, 24);
   } else {
@@ -1092,6 +1228,7 @@ function drawExerciseScreen() {
     );
   }
 
+  // This label reminds learners whether capital letters must match exactly.
   fill(testMode ? "#F0F4FF" : "#F4F7FB");
   stroke(testMode ? "#8CA8E5" : "#AAB6C8");
   strokeWeight(1);
@@ -1103,10 +1240,11 @@ function drawExerciseScreen() {
   text(testMode ? "EXACT MATCH" : "CASE MATTERS", 1014, 138);
   textStyle(NORMAL);
 
-  // Virtual keyboard.
+  // Draw the virtual keys and register their clickable areas.
   drawVirtualKeyboard();
 
-  // Feedback.
+  // Feedback has a slight horizontal shake on errors; the same offset is used
+  // for both its background and text so they stay visually aligned.
   noStroke();
 
   if (feedbackType === "good") {
@@ -1158,7 +1296,8 @@ function drawExerciseScreen() {
   textSize(17);
   text(feedback, 640 + feedbackOffset, feedbackY);
 
-  // Progress bar.
+  // Practice progress counts actual characters. The test bar is normalized to
+  // 40 visual segments so a long passage remains easy to read at this size.
   drawProgressBar(
     testMode ? 360 : 310,
     testMode ? 572 : 534,
@@ -1173,10 +1312,13 @@ function drawExerciseScreen() {
   fill("#333333");
   textSize(14);
   if (testMode) {
+    // Clamp elapsed time to one second so a freshly started test cannot divide
+    // by zero in later time/speed calculations.
     const elapsedSeconds = Math.max(
       1,
       Math.floor((millis() - testStartTime) / 1000)
     );
+    // currentStep counts correct characters; errors count incorrect attempts.
     const accuracy = currentStep + testErrors === 0
       ? 100
       : Math.floor(
@@ -1191,6 +1333,7 @@ function drawExerciseScreen() {
       592
     );
   } else {
+    // Lesson statistics are local to the active section and its containing level.
     drawProgressBar(
       470,
       552,
@@ -1212,7 +1355,7 @@ function drawExerciseScreen() {
     );
   }
 
-  // Navigation buttons.
+  // Bottom controls: go back, retry, or leave the current activity.
   drawButton(
     310, 610,
     160, 43,
@@ -1247,7 +1390,9 @@ function drawExerciseScreen() {
   );
 }
 
+/** Format a duration as minutes and zero-padded seconds for the test summary. */
 function formatElapsedTime(seconds) {
+  // Split total seconds into whole minutes and the remainder for display.
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = seconds % 60;
   return minutes + ":" + String(remainingSeconds).padStart(2, "0");
@@ -1257,7 +1402,13 @@ function formatElapsedTime(seconds) {
 // 11. CHECK A TYPED KEY
 // --------------------------------------------------
 
+/**
+ * Compare one physical or virtual key with the next expected character.
+ * Correct keys advance the sequence; incorrect keys record an error without
+ * advancing, so the learner can retry the same character.
+ */
 function answerKey(pressedKey) {
+  // Ignore keys when the exercise is not active or has already reached its end.
   if (currentScreen !== "exercise") {
     return;
   }
@@ -1266,17 +1417,22 @@ function answerKey(pressedKey) {
     return;
   }
 
+  // Keep the expected value before changing currentStep below.
   const expectedKey = currentSequence[currentStep];
 
+  // Inputs from the on-screen keyboard may not be strings, so normalize once.
   const normalizedKey = String(pressedKey);
+  // Shift affects one virtual-key press only, whether the answer was right or wrong.
   virtualShift = false;
 
   if (normalizedKey === expectedKey) {
+    // Correct input advances exactly one character and updates the streak.
     currentStep++;
     correctStreak++;
     bestCorrectStreak = Math.max(bestCorrectStreak, correctStreak);
 
     if (currentStep >= currentSequence.length) {
+      // Persist lesson completion only; typing-test runs do not change lesson data.
       feedbackType = "word";
       feedback = "Section complete! You're doing great!";
       feedbackUntil = millis() + 900;
@@ -1286,6 +1442,8 @@ function answerKey(pressedKey) {
       }
       currentScreen = "complete";
     } else {
+      // A word is considered finished when the following sequence character is
+      // a separator. Newlines also separate paragraphs in the typing test.
       const nextKey = currentSequence[currentStep];
       const finishedWord = nextKey === " " || nextKey === "\n";
       feedbackType = finishedWord ? "word" : "good";
@@ -1297,10 +1455,12 @@ function answerKey(pressedKey) {
       feedbackUntil = millis() + (finishedWord ? 800 : 420);
     }
   } else {
+    // Wrong input leaves currentStep unchanged so the same target can be retried.
     feedbackType = "bad";
     feedbackUntil = millis() + 850;
     correctStreak = 0;
     if (testMode) {
+      // Track test errors separately and use friendly names for invisible keys.
       testErrors++;
       const typed = normalizedKey === "\n"
         ? "ENTER"
@@ -1310,6 +1470,7 @@ function answerKey(pressedKey) {
       feedback = "You pressed " + typed +
         ". Take a breath and try " + displayKey(expectedKey) + ".";
     } else {
+      // Lesson mistake counts are shown on the section completion screen.
       lessonMistakes++;
       feedback = "Oops! The next key is " + displayKey(expectedKey) +
         ". You can do it!";
@@ -1321,7 +1482,9 @@ function answerKey(pressedKey) {
 // 12. COMPLETION SCREEN
 // --------------------------------------------------
 
+/** Show section-level celebration and offer the next section or a replay. */
 function drawCompleteScreen() {
+  // Tests have their own result metrics and actions, but share this screen state.
   if (testMode) {
     drawTestCompleteScreen();
     return;
@@ -1332,10 +1495,11 @@ function drawCompleteScreen() {
 
   const group = lessons[selectedLesson].groups[selectedGroup];
   const completedSections = completedLevels[selectedLesson][selectedGroup];
+  // The level is complete only when every section's boolean is true.
   const allSectionsComplete = completedSections.every(Boolean);
   const sectionNumber = selectedSection + 1;
 
-  // Celebration card for this section and its level progress.
+  // The card heading and color depend on whether the whole level is complete.
   fill("#FFFFFF");
   stroke(allSectionsComplete ? "#75B957" : "#6688E8");
   strokeWeight(2);
@@ -1345,6 +1509,7 @@ function drawCompleteScreen() {
   fill("#F0F34D");
   ellipse(640, 205, 76, 76);
 
+  // Place ten small celebration dots evenly around the badge.
   for (let i = 0; i < 10; i++) {
     const angle = (TWO_PI * i) / 10;
     const colorIndex = i % 3;
@@ -1394,6 +1559,7 @@ function drawCompleteScreen() {
     363
   );
 
+  // Show completion for every section in this level.
   drawProgressBar(
     390,
     388,
@@ -1403,6 +1569,7 @@ function drawCompleteScreen() {
     completedSections
   );
 
+  // Offer the next section, or a replay if every section is already complete.
   drawButton(
     350, 455,
     250, 58,
@@ -1436,18 +1603,23 @@ function drawCompleteScreen() {
   );
 }
 
+/** Calculate and display final typing-test speed, accuracy, errors, and time. */
 function drawTestCompleteScreen() {
+  // Avoid a zero-duration division if the test was completed almost instantly.
   const elapsedSeconds = Math.max(
     1,
     Math.floor((millis() - testStartTime) / 1000)
   );
+  // Accuracy is correct characters divided by all attempts (correct + errors).
   const accuracy = Math.floor(
     (currentStep / (currentStep + testErrors)) * 100
   );
+  // A standard typing estimate treats five typed characters as one word.
   const wordsPerMinute = Math.round(
     (currentStep / 5) / (elapsedSeconds / 60)
   );
 
+  // Results card: greeting, score tiles, progress, and restart buttons.
   drawHeader("Typing Test Results");
   drawWorkspace();
 
@@ -1480,6 +1652,7 @@ function drawTestCompleteScreen() {
     276
   );
 
+  // Keep each result's label, formatted value, and accent color together.
   const stats = [
     { label: "SPEED", value: wordsPerMinute + " WPM", color: "#6688E8" },
     { label: "ACCURACY", value: accuracy + "%", color: "#75B957" },
@@ -1487,6 +1660,7 @@ function drawTestCompleteScreen() {
     { label: "TIME", value: formatElapsedTime(elapsedSeconds), color: "#A17CC2" }
   ];
 
+  // Place one result tile for each item in the stats list above.
   for (let i = 0; i < stats.length; i++) {
     const x = 270 + i * 187;
 
@@ -1546,13 +1720,17 @@ function drawTestCompleteScreen() {
 // 13. START A TYPING TEST
 // --------------------------------------------------
 
+/** Load the fixed two-paragraph test and reset its counters and timer. */
 function startTest() {
+  // Each array entry is a paragraph; joining with newline preserves the
+  // required ENTER between paragraphs in the character sequence.
   currentWords = [
     "On a quiet morning, Maya packed a small bag and walked toward the lake. The air was cool, and sunlight moved across the water.",
     "A blue bird landed nearby. Maya smiled, took a deep breath, and wrote a note about the peaceful day before heading home."
   ];
   currentSequence = currentWords.join("\n").split("");
 
+  // Starting or restarting a test begins a fresh run and timer.
   currentStep = 0;
   feedback = "";
   feedbackType = "";
@@ -1569,10 +1747,14 @@ function startTest() {
 // 14. HANDLE BUTTON ACTIONS
 // --------------------------------------------------
 
+/** Route a registered button/key action to the matching screen or state update. */
 function handleAction(action, data) {
+  // Each button stores an action name and optional ID/index in its hitbox.
+  // This switch decides what happens when that button is clicked.
   switch (action) {
     case "lessons":
     case "home":
+      // Both navigation actions leave practice/test mode and clear stale feedback.
       currentScreen = "lessons";
       testMode = false;
       feedback = "";
@@ -1585,6 +1767,7 @@ function handleAction(action, data) {
       break;
 
     case "selectLesson":
+      // data is the lesson ID attached to the clicked category button.
       selectedLesson = data;
       break;
 
@@ -1597,6 +1780,7 @@ function handleAction(action, data) {
       break;
 
     case "playVideo":
+      // This only toggles placeholder text; no media file is currently played.
       videoPlaying = !videoPlaying;
       break;
 
@@ -1605,6 +1789,7 @@ function handleAction(action, data) {
       break;
 
     case "toggleShift":
+      // Shift feedback is temporary, and answerKey consumes the state on a key.
       virtualShift = !virtualShift;
       feedback = virtualShift ? "Shift is on — type a capital letter." : "";
       feedbackType = virtualShift ? "good" : "";
@@ -1612,6 +1797,7 @@ function handleAction(action, data) {
       break;
 
     case "back":
+      // Back returns a test to lessons, but returns lesson practice to its intro.
       if (testMode) {
         currentScreen = "lessons";
         testMode = false;
@@ -1626,6 +1812,8 @@ function handleAction(action, data) {
       break;
 
     case "tryAgain":
+      // In a lesson, rewind to the start of the current word; in a test,
+      // restart the entire passage and its counters.
       currentStep = testMode
         ? 0
         : currentSequence.lastIndexOf(" ", currentStep - 1) + 1;
@@ -1643,6 +1831,7 @@ function handleAction(action, data) {
       break;
 
     case "retry":
+      // Completion-screen retry restarts the current passage or lesson section.
       if (testMode) {
         currentStep = 0;
         feedback = "";
@@ -1663,12 +1852,14 @@ function handleAction(action, data) {
 // 15. MOUSE INPUT
 // --------------------------------------------------
 
+/** Dispatch clicks to the topmost hit area registered during the latest frame. */
 function mousePressed() {
   // Check from last drawn to first drawn.
   // This gives later-drawn buttons priority if areas overlap.
   for (let i = hitboxes.length - 1; i >= 0; i--) {
     const item = hitboxes[i];
 
+    // Inclusive bounds make clicks on an edge count as inside the control.
     const inside =
       mouseX >= item.x &&
       mouseX <= item.x + item.w &&
@@ -1676,6 +1867,7 @@ function mousePressed() {
       mouseY <= item.y + item.h;
 
     if (inside) {
+      // Stop after the first match so an overlapping control cannot also fire.
       handleAction(item.action, item.data);
       return;
     }
@@ -1686,7 +1878,9 @@ function mousePressed() {
 // 16. PHYSICAL KEYBOARD INPUT
 // --------------------------------------------------
 
+/** Forward typing keys to the same answer handler used by the virtual keyboard. */
 function keyPressed() {
+  // Physical keys are only meaningful while a typing prompt is active.
   if (currentScreen !== "exercise") {
     return;
   }
@@ -1698,11 +1892,13 @@ function keyPressed() {
   }
 
   if (keyCode === ENTER || keyCode === RETURN) {
+    // Convert Enter into the newline character used between test paragraphs.
     answerKey("\n");
     return false;
   }
 
-  // Use actual letter keys to answer the exercise.
+  // Forward printable single-character input (letters and punctuation).
+  // Modifier keys and other non-printing keys are ignored by this condition.
   if (key && key.length === 1) {
     answerKey(key);
   }
