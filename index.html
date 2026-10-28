@@ -3,13 +3,58 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="refresh" content="0; url=Typing%20Game%20-%20GitHub/index.html">
-    <title>Typing Lessons</title>
+    <title>Games</title>
+    <style>
+      body {
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        background: #f3f4f6;
+        color: #172033;
+        font-family: system-ui, sans-serif;
+      }
+
+      main {
+        width: min(90%, 640px);
+        padding: 2rem 0;
+      }
+
+      h1 {
+        margin-top: 0;
+      }
+
+      nav {
+        display: grid;
+        gap: 1rem;
+      }
+
+      a {
+        padding: 1.25rem;
+        border: 1px solid #d5dae3;
+        border-radius: 0.75rem;
+        background: white;
+        color: inherit;
+        font-size: 1.25rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      a:hover,
+      a:focus-visible {
+        border-color: #5268d8;
+        outline: 2px solid #5268d8;
+        outline-offset: 2px;
+      }
+    </style>
   </head>
   <body>
-    <p>Opening the <a href="Typing%20Game%20-%20GitHub/index.html">typing game</a>...</p>
-    <script>
-      window.location.replace("Typing%20Game%20-%20GitHub/index.html");
-    </script>
+    <main>
+      <h1>Choose a game</h1>
+      <nav aria-label="Games">
+        <a href="./Typing%20Game%20-%20GitHub/index.html">Typing Game</a>
+        <a href="./Maze%20Game%20-%20Github/index.html">Maze Game</a>
+      </nav>
+    </main>
   </body>
 </html>
