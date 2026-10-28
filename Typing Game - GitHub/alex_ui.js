@@ -30,11 +30,21 @@
 
 const CANVAS_W = 1280;
 const CANVAS_H = 670;
+const APPEARANCE_STORAGE_KEY = "typingGameAppearance";
+const COLOR_THEMES = {
+  classic: { label: "Classic", hue: 0, preview: "#83A6D7" },
+  ocean: { label: "Ocean", hue: 155, preview: "#28A9A1" },
+  sunset: { label: "Sunset", hue: 320, preview: "#E47B68" },
+  lavender: { label: "Lavender", hue: 245, preview: "#9B83CF" }
+};
 
 // These variables are the app's shared state. p5.js calls draw() repeatedly,
 // so changing this state is how input handlers update what the learner sees.
 // currentScreen selects the view draw() renders.
 let currentScreen = "lessons";
+let previousScreen = "lessons";
+let highContrastEnabled = false;
+let selectedColorTheme = "classic";
 
 // Lesson identity uses an ID; group and section positions are zero-based
 // array indexes (so group 0 is displayed to the learner as Level 1).
@@ -362,6 +372,15 @@ function loadCompletedLevels() {
   }
 }
 
+/** Clear completion for every lesson and level. */
+function resetCompletedLevels() {
+  for (const lessonID of Object.keys(lessons)) {
+    completedLevels[lessonID] = lessons[lessonID].groups.map(
+      (group) => group.sections.map(() => false)
+    );
+  }
+}
+
 /** Persist the in-memory lesson/group/section completion map in this browser. */
 function saveCompletedLevels() {
   try {
@@ -375,6 +394,61 @@ function saveCompletedLevels() {
   }
 }
 
+/** Restore the learner's display preferences from this browser. */
+function loadAppearanceSettings() {
+  try {
+    const storedSettings = localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    if (!storedSettings) return;
+
+    const settings = JSON.parse(storedSettings);
+    if (!settings || typeof settings !== "object") return;
+
+    if (typeof settings.highContrastEnabled === "boolean") {
+      highContrastEnabled = settings.highContrastEnabled;
+    }
+    if (Object.prototype.hasOwnProperty.call(COLOR_THEMES, settings.colorTheme)) {
+      selectedColorTheme = settings.colorTheme;
+    }
+  } catch (error) {
+    console.error("Unable to load typing-game appearance settings.", error);
+  }
+}
+
+/** Save display preferences and apply them to the typing-game canvas. */
+function saveAppearanceSettings() {
+  try {
+    localStorage.setItem(
+      APPEARANCE_STORAGE_KEY,
+      JSON.stringify({
+        highContrastEnabled,
+        colorTheme: selectedColorTheme
+      })
+    );
+  } catch (error) {
+    console.error("Unable to save typing-game appearance settings.", error);
+  }
+
+  applyAppearanceSettings();
+}
+
+/** Apply the selected color palette and optional higher contrast to the canvas. */
+function applyAppearanceSettings() {
+  const canvas = document.querySelector("canvas");
+  if (!canvas) return;
+
+  const filters = [];
+  if (highContrastEnabled) {
+    filters.push("contrast(1.4)");
+  }
+
+  const hue = COLOR_THEMES[selectedColorTheme].hue;
+  if (hue !== 0) {
+    filters.push("hue-rotate(" + hue + "deg)", "saturate(1.15)");
+  }
+
+  canvas.style.filter = filters.length > 0 ? filters.join(" ") : "none";
+}
+
 // --------------------------------------------------
 // 3. P5.JS SETUP
 // --------------------------------------------------
@@ -382,7 +456,9 @@ function saveCompletedLevels() {
 /** Initialize saved progress and the fixed-size canvas before the draw loop. */
 function setup() {
   loadCompletedLevels();
+  loadAppearanceSettings();
   createCanvas(CANVAS_W, CANVAS_H);
+  applyAppearanceSettings();
   // Set a consistent baseline for all later text and rectangle drawing.
   textFont("Trebuchet MS");
   textAlign(CENTER, CENTER);
@@ -409,6 +485,8 @@ function draw() {
     drawExerciseScreen();
   } else if (currentScreen === "complete") {
     drawCompleteScreen();
+  } else if (currentScreen === "appearance") {
+    drawAppearanceScreen();
   }
 }
 
@@ -534,6 +612,30 @@ function drawHeader(title) {
     }
   );
 
+  drawButton(
+    825, 25, 110, 46,
+    currentScreen === "appearance" ? "BACK" : "STYLE",
+    currentScreen === "appearance" ? "closeAppearance" : "openAppearance",
+    {
+      bg: "#FFFFFF",
+      fg: "#111111",
+      size: 16
+    }
+  );
+
+  if (currentScreen === "lessons") {
+    drawButton(
+      950, 25, 190, 46,
+      "RESET PROGRESS",
+      "resetProgress",
+      {
+        bg: "#FFFFFF",
+        fg: "#111111",
+        size: 15
+      }
+    );
+  }
+
   // Center: show the current screen's title.
   noStroke();
   fill("#111111");
@@ -554,6 +656,64 @@ function drawHeader(title) {
       radius: 4
     }
   );
+}
+
+/** Let learners customize contrast and the typing game's color palette. */
+function drawAppearanceScreen() {
+  drawHeader("Appearance");
+  drawWorkspace();
+
+  noStroke();
+  fill("#222222");
+  textSize(20);
+  text("Choose a color theme", 640, 155);
+
+  const themeIDs = Object.keys(COLOR_THEMES);
+  for (let i = 0; i < themeIDs.length; i++) {
+    const themeID = themeIDs[i];
+    const theme = COLOR_THEMES[themeID];
+    const x = 75 + i * 285;
+    const selected = selectedColorTheme === themeID;
+
+    stroke(selected ? "#222222" : "#888888");
+    strokeWeight(selected ? 3 : 1);
+    fill(theme.preview);
+    rect(x, 195, 250, 100, 14);
+
+    drawButton(
+      x,
+      315,
+      250,
+      58,
+      (selected ? "✓  " : "") + theme.label,
+      "setColorTheme",
+      {
+        data: themeID,
+        bg: selected ? "#D5E4F7" : "#FFFFFF",
+        fg: "#111111",
+        size: 19
+      }
+    );
+  }
+
+  drawButton(
+    390,
+    425,
+    500,
+    70,
+    "High contrast: " + (highContrastEnabled ? "On" : "Off"),
+    "toggleHighContrast",
+    {
+      bg: highContrastEnabled ? "#222222" : "#FFFFFF",
+      fg: highContrastEnabled ? "#FFFFFF" : "#111111",
+      size: 22
+    }
+  );
+
+  noStroke();
+  fill("#444444");
+  textSize(16);
+  text("Your appearance choices are saved in this browser.", 640, 545);
 }
 
 /** Draw the shared background panel used by lesson, practice, and result views. */
@@ -756,7 +916,7 @@ function drawLessonsScreen() {
   fill("#333333");
   textSize(14);
   text(
-    "Choose a lesson, then select Start to begin.",
+    "Progress saves automatically in this browser.",
     640,
     632
   );
@@ -1878,9 +2038,49 @@ function handleAction(action, data) {
   // Each button stores an action name and optional ID/index in its hitbox.
   // This switch decides what happens when that button is clicked.
   switch (action) {
+    case "openAppearance":
+      previousScreen = currentScreen;
+      currentScreen = "appearance";
+      break;
+
+    case "closeAppearance":
+      currentScreen = previousScreen;
+      break;
+
+    case "setColorTheme":
+      if (Object.prototype.hasOwnProperty.call(COLOR_THEMES, data)) {
+        selectedColorTheme = data;
+        saveAppearanceSettings();
+      }
+      break;
+
+    case "toggleHighContrast":
+      highContrastEnabled = !highContrastEnabled;
+      saveAppearanceSettings();
+      break;
+
     case "lessons":
+      // Leaving an activity clears its mode and stale feedback.
+      currentScreen = "lessons";
+      testMode = false;
+      feedback = "";
+      feedbackType = "";
+      feedbackUntil = 0;
+      break;
+
+    case "resetProgress":
+      if (window.confirm("Reset all typing lesson progress to 0? This cannot be undone.")) {
+        resetCompletedLevels();
+        saveCompletedLevels();
+      }
+      break;
+
     case "home":
-      // Both navigation actions leave practice/test mode and clear stale feedback.
+      if (currentScreen === "lessons") {
+        window.location.assign("../index.html");
+        return;
+      }
+
       currentScreen = "lessons";
       testMode = false;
       feedback = "";
