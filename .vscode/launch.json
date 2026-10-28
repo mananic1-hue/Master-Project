@@ -18,5 +18,13 @@
             "url": "http://localhost:5500/Maze%20Game%20-%20Github/index.html",
             "webRoot": "${workspaceFolder}"
         }
+        {
+            "type": "chrome",
+            "request": "launch",
+            "name": "Launch Coin Sorting",
+            "url": "http://localhost:5500/Coin%20Sorting%20-%20Github/index.html",
+            "webRoot": "${workspaceFolder}"
+        }
+            
     ]
 }
