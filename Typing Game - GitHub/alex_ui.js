@@ -612,16 +612,18 @@ function drawHeader(title) {
     }
   );
 
-  drawButton(
-    825, 25, 110, 46,
-    currentScreen === "appearance" ? "BACK" : "STYLE",
-    currentScreen === "appearance" ? "closeAppearance" : "openAppearance",
-    {
-      bg: "#FFFFFF",
-      fg: "#111111",
-      size: 16
-    }
-  );
+  if (currentScreen === "lessons" || currentScreen === "appearance") {
+    drawButton(
+      825, 25, 110, 46,
+      currentScreen === "appearance" ? "BACK" : "STYLE",
+      currentScreen === "appearance" ? "closeAppearance" : "openAppearance",
+      {
+        bg: "#FFFFFF",
+        fg: "#111111",
+        size: 16
+      }
+    );
+  }
 
   if (currentScreen === "lessons") {
     drawButton(
