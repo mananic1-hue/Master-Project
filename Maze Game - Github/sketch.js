@@ -1,9 +1,10 @@
-let emojiX = 265;
-let emojiY = 472;
+let emojiX = 160;
+let emojiY = 485;
 let dragging = false;
 const dragRadius = 20;
 let dragPoint = null;
 let walls = [];
+let deathCounter = 0;
 
 function setup() {
   createCanvas(1280, 670);
@@ -73,7 +74,7 @@ function draw() {
   stroke(100);
   strokeWeight(1);
 
-  rect(220, 125, 820, 390);
+  rect(115, 140, 830, 390);
 
   // Maze layout
   
@@ -91,20 +92,20 @@ if(dragging){
   // =========================
   fill(255, 0, 0);
   noStroke();
-  rect(930, 125, 110, 75);
+  rect(835, 140, 110, 75);
 
   fill(0);
   textStyle(NORMAL);
   textSize(34);
   textAlign(CENTER, CENTER);
-  text("Exit", 985, 162);
+  text("Exit", 890, 177);
 
 
   // =========================
   // STARTING AREA
   // =========================
   fill(0, 255, 0);
-  rect(220, 430, 90, 85);
+  rect(115, 440, 90, 90);
 
   // =========================
   // EMOJI
@@ -119,8 +120,8 @@ if(dragging){
   // =========================
   push();
 
-  translate(135, 500);
-  rotate(-0.22);
+  translate(150, 425);
+  rotate(-0.18);
 
   fill(70);
   noStroke();
@@ -136,20 +137,54 @@ if(dragging){
 
 
   // =========================
-  // PLAY AGAIN BUTTON
-  // =========================
-  fill(79, 73, 73);
-  noStroke();
-  rect(850, 525, 165, 55, 10);
-
-  fill(255);
-  textSize(24);
-  textAlign(CENTER, CENTER);
-  text("Play Again", 932, 552);
-
+// PROGRESS
 // =========================
-    
 
+// Progress title background
+fill(90);
+noStroke();
+rect(1005, 150, 130, 45);
+
+fill(255);
+textSize(25);
+textAlign(CENTER, CENTER);
+text("Progress", 1070, 172);
+
+
+// Progress bar background
+fill(0, 120, 220);
+stroke(70);
+strokeWeight(2);
+rect(965, 205, 230, 25, 5);
+
+
+// Progress bar red portion
+fill(200, 0, 0);
+noStroke();
+rect(965, 205, 90, 25, 5);
+    
+// =========================
+// DEATH COUNTER
+// =========================
+
+// "Deaths" box
+fill(90);
+noStroke();
+rect(1020, 290, 105, 45);
+
+fill(255);
+textSize(25);
+textAlign(CENTER, CENTER);
+text("Deaths", 1072, 312);
+
+
+// Number box
+fill(90);
+rect(1040, 350, 65, 45);
+
+fill(255);
+textSize(25);
+text("# " + deathCounter, 1072, 372);
 // DRAGGING LOGIC
 
 }
@@ -180,8 +215,11 @@ function mouseReleased() {
 
 function wallCollision(){
   let death = false;
+
   for (let i = 0; i < walls.length; i++) {
-    death = collideRectCircle(walls[i][0], walls[i][1], walls[i][2], walls[i][3], emojiX, emojiY, dragRadius*2);
+    if(collideRectCircle(walls[i][0], walls[i][1], walls[i][2], walls[i][3], emojiX, emojiY, dragRadius*2) || emojiX - dragRadius < 115 || emojiX + dragRadius > 945 || emojiY - dragRadius < 140 || emojiY + dragRadius > 530){
+      death = true;
+    }
     if(death){
       resetPosition();
       dragging = false;
@@ -192,48 +230,82 @@ function wallCollision(){
 
 
 function resetPosition(){
-  emojiX = 265;
-  emojiY = 472;
+  emojiX = 160;
+  emojiY = 485;
+  deathCounter++;
 }
-function mazeLayout(){
-    // =========================
+
+function mazeLayout() {
+
+  // =========================
   // MAZE WALLS
   // =========================
-  
-  // Upper-left wall
-  walls.push([220, 195, 90, 25]);
-  walls.push([285, 195, 25, 80]);
 
-  // Left middle wall
-  walls.push([220, 330, 190, 25]); // Edit
+  // Upper-left corner
+  walls.push([115, 215, 90, 25]);
+  walls.push([180, 215, 25, 80]);
 
-  // Bottom-left small wall
-  walls.push([310, 430, 25, 85]);
+  // Left middle
+  walls.push([115, 350, 170, 25]);
 
-  // Top middle wall
-  walls.push([455, 190, 160, 25]);
+  // Bottom-left vertical
+  walls.push([205, 440, 25, 90]);
 
-  // Bottom middle wall
-  walls.push([405, 445, 330, 25]);
 
-  // Middle-right maze walls
-  walls.push([720, 280, 95, 25]);
-  walls.push([790, 200, 25, 105]);
+  // =========================
+  // TOP MIDDLE
+  // =========================
 
-  walls.push([720, 350, 100, 25]);
-  walls.push([720, 280, 25, 95]);
+  walls.push([355, 205, 165, 25]);
 
-  // Upper-right wall
-  walls.push([790, 200, 250, 25]); // Edit
+  // Long vertical wall
+  walls.push([490, 205, 25, 255]);
 
-  // Small vertical right wall
-  walls.push([930, 240, 25, 80]);
+  // Middle branch
+  walls.push([395, 295, 120, 25]);
 
-  // Right middle wall
-  walls.push([920, 360, 90, 25]);
+  // Vertical branch
+  walls.push([395, 295, 25, 105]);
 
-  // Bottom-right wall
-  walls.push([700, 430, 145, 25]);
-  walls.push([820, 430, 25, 85]);
 
+  // =========================
+  // BOTTOM
+  // =========================
+
+  walls.push([305, 455, 345, 25]);
+
+  // Additional bottom horizontal
+  walls.push([615, 440, 145, 25]);
+
+  // Bottom-right vertical
+  walls.push([735, 440, 25, 90]);
+
+
+  // =========================
+  // RIGHT MIDDLE
+  // =========================
+
+  // Upper-right vertical
+  walls.push([710, 215, 25, 105]);
+
+  // Upper-right horizontal
+  walls.push([710, 215, 235, 25]);
+
+  // Middle horizontal
+  walls.push([630, 300, 105, 25]);
+
+  // Middle vertical
+  walls.push([630, 300, 25, 105]);
+
+  // Lower middle horizontal
+  walls.push([630, 380, 100, 25]);
+
+
+  // =========================
+  // SMALL RIGHT WALLS
+  // =========================
+
+  walls.push([850, 255, 25, 80]);
+
+  walls.push([865, 380, 80, 25]);
 }
