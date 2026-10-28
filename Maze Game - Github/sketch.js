@@ -5,6 +5,7 @@ const dragRadius = 20;
 let dragPoint = null;
 let walls = [];
 let deathCounter = 0;
+let firstDrag = false;
 
 function setup() {
   createCanvas(1280, 670);
