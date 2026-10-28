@@ -15,4 +15,4 @@ feedback and a results screen showing speed, accuracy, mistakes, and elapsed
 time.
 
 To publish the project with GitHub Pages, set the Pages source to the repository
-root; `index.html` is the page entry point.
+root; the root `index.html` opens the typing game in this folder.
