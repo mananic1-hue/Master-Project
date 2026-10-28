@@ -132,7 +132,7 @@ if(dragging){
   textStyle(NORMAL);
   textAlign(CENTER, CENTER);
   text("Drag the emoji", 0, 0);
-
+  
   pop();
 
 
