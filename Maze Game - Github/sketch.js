@@ -85,9 +85,8 @@ function draw() {
   for (let i = 0; i < walls.length; i++) {
     rect(walls[i][0], walls[i][1], walls[i][2], walls[i][3]);
   }
-if(dragging){
-  wallCollision();
-}
+
+
   // =========================
   // EXIT
   // =========================
@@ -108,18 +107,14 @@ if(dragging){
   fill(0, 255, 0);
   rect(115, 440, 90, 90);
 
-  // =========================
-  // EMOJI
-  // =========================
-  textSize(42);
-  textAlign(CENTER, CENTER);
-  text("🙂", emojiX, emojiY);
+  
+  if(dragging){
+  firstDrag = true;
+  wallCollision();
+  }
 
-
-  // =========================
-  // INSTRUCTION
-  // =========================
-  push();
+  if(!firstDrag){
+   push();
 
   translate(150, 425);
   rotate(-0.18);
@@ -135,6 +130,17 @@ if(dragging){
   text("Drag the emoji", 0, 0);
   
   pop();
+  
+  }
+  
+  // =========================
+  // EMOJI
+  // =========================
+  textSize(42);
+  textAlign(CENTER, CENTER);
+  text("🙂", emojiX, emojiY);
+
+
 
 
   // =========================
