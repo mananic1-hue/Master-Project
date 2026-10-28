@@ -16,11 +16,11 @@
   - Start buttons
   - Video placeholder
   - Skip Video button
-  - Typing practice starting with J
+  - Randomized typing practice using lesson vocabulary
   - Clickable virtual keyboard
   - Correct and incorrect answer feedback
   - Progress bar
-  - Typing test
+  - Rotating passages for longer typing tests
   - Home and navigation buttons
 */
 
@@ -48,6 +48,8 @@ let selectedSection = 0;
 let currentSequence = [];
 let currentStep = 0;
 let currentWords = [];
+// Remember the last lesson prompt for each section so a restart changes it.
+let lastLessonPrompts = {};
 
 // Completion shape: completedLevels[lessonID][groupIndex][sectionIndex].
 // Each innermost boolean records whether that section has been completed.
@@ -68,6 +70,9 @@ let lessonMistakes = 0;
 let testMode = false;
 let testErrors = 0;
 let testStartTime = 0;
+// Test passages are drawn from a shuffled bag, then reshuffled after all are used.
+let randomizedTestPassages = [];
+let lastTestPassage = "";
 let videoPlaying = false;
 // The virtual Shift state applies to the next virtual letter only.
 let virtualShift = false;
@@ -175,6 +180,35 @@ const lessons = {
   }
 };
 
+// Each test has two paragraphs so the learner also practices pressing ENTER.
+// The passages are original and cover a range of everyday typing vocabulary.
+const testPassages = [
+  [
+    "Mira packed a small bag and walked toward the lake. The cool air moved through the trees, and sunlight crossed the water.",
+    "A blue bird landed nearby. Mira wrote a note about the quiet morning before following the path back home."
+  ],
+  [
+    "The class built a paper tower and tested it near the window. Their first design leaned, so they changed the base.",
+    "They tried again and watched it stand tall beside the books. Then they wrote down what made the new design stronger."
+  ],
+  [
+    "A warm breeze crossed the garden as Leo watered the young plants. The soil felt soft beneath his shoes.",
+    "He marked each row on a chart and returned the tools before the afternoon rain began to fall across the yard."
+  ],
+  [
+    "Nina followed a map through the town square and found a small shop beside the bridge. A bell rang as she entered.",
+    "She asked for directions, thanked the shopkeeper, and took the path along the river toward the old stone steps."
+  ],
+  [
+    "The bright moon appeared while the campers set up their tent. They shared a warm meal near the trail.",
+    "Later, they listened to the wind, checked their supplies, and planned a morning hike through the nearby hills."
+  ],
+  [
+    "A robot rolled across the floor and stopped beside a red box. Sam checked its wheels and tightened one small screw.",
+    "After the repair, the robot moved again and carried the box across the room to a shelf near the bright window."
+  ]
+];
+
 /**
  * Convert a section's words into the character-by-character answer sequence.
  * Spaces are included so learners must type the gaps between words too.
@@ -183,6 +217,99 @@ function buildTypingSequence(words) {
   // Joining inserts the spaces the learner needs to type; splitting gives
   // answerKey() one expected character at each currentStep.
   return words.join(" ").split("");
+}
+
+/**
+ * Return a shuffled copy of a list using the Fisher-Yates method.
+ * The original lesson or passage data stays in its original order.
+ */
+function shuffleItems(items) {
+  const shuffled = [...items];
+
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const swapIndex = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[i]];
+  }
+
+  return shuffled;
+}
+
+/**
+ * Create a fresh prompt from the selected level's vocabulary.
+ * Words stay tied to the chosen lesson and level, but their order changes.
+ */
+function createRandomizedLessonPrompt(lessonID, groupIndex, sectionIndex) {
+  const group = lessons[lessonID].groups[groupIndex];
+  const wordPool = [...new Set(
+    group.sections.flat().map(word =>
+      word.replace(/[.,!?;:]+$/g, "").toLowerCase()
+    )
+  )];
+  const promptKey = lessonID + ":" + groupIndex + ":" + sectionIndex;
+  const previousPrompt = lastLessonPrompts[promptKey];
+  const endingMarks = [".", "!", "?"];
+  let promptWords = [];
+
+  // Try a few shuffled combinations to avoid immediately repeating a prompt.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const shuffledWords = shuffleItems(wordPool);
+    const minLength = Math.min(6, shuffledWords.length);
+    const maxLength = Math.min(10, shuffledWords.length);
+    const promptLength = minLength + Math.floor(
+      Math.random() * (maxLength - minLength + 1)
+    );
+
+    promptWords = shuffledWords.slice(0, promptLength);
+    promptWords[0] = promptWords[0].charAt(0).toUpperCase() +
+      promptWords[0].slice(1);
+    promptWords[promptWords.length - 1] +=
+      endingMarks[Math.floor(Math.random() * endingMarks.length)];
+
+    if (promptWords.join(" ") !== previousPrompt) {
+      break;
+    }
+  }
+
+  // If random picks still matched the last prompt, change its ending mark.
+  if (promptWords.join(" ") === previousPrompt) {
+    const lastWordIndex = promptWords.length - 1;
+    const endingIndex = endingMarks.indexOf(
+      promptWords[lastWordIndex].slice(-1)
+    );
+    promptWords[lastWordIndex] = promptWords[lastWordIndex].slice(0, -1) +
+      endingMarks[(endingIndex + 1) % endingMarks.length];
+  }
+
+  lastLessonPrompts[promptKey] = promptWords.join(" ");
+  return promptWords;
+}
+
+/**
+ * Select one test passage from a shuffled bag.
+ * A passage will not repeat until the other passages have been used.
+ */
+function getNextTestPassage() {
+  if (randomizedTestPassages.length === 0) {
+    randomizedTestPassages = shuffleItems(testPassages);
+
+    // The next passage comes from the end of the bag, so avoid putting the
+    // previous passage there when a new shuffled batch is created.
+    if (
+      randomizedTestPassages.length > 1 &&
+      randomizedTestPassages[randomizedTestPassages.length - 1].join("\n") ===
+        lastTestPassage
+    ) {
+      const lastIndex = randomizedTestPassages.length - 1;
+      [randomizedTestPassages[lastIndex], randomizedTestPassages[lastIndex - 1]] = [
+        randomizedTestPassages[lastIndex - 1],
+        randomizedTestPassages[lastIndex]
+      ];
+    }
+  }
+
+  const passage = randomizedTestPassages.pop();
+  lastTestPassage = passage.join("\n");
+  return [...passage];
 }
 
 /**
@@ -760,11 +887,14 @@ function startGroup(groupIndex) {
  */
 function loadLessonSection(sectionIndex) {
   selectedSection = sectionIndex;
-  // Copy the data array so runtime operations cannot mutate the lesson catalog.
-  currentWords = [
-    ...lessons[selectedLesson].groups[selectedGroup].sections[sectionIndex]
-  ];
-  // Convert words to the exact sequence compared by both input methods.
+  // Build a shuffled prompt from this level's vocabulary. The section index
+  // still controls progress, while the prompt changes whenever it is loaded.
+  currentWords = createRandomizedLessonPrompt(
+    selectedLesson,
+    selectedGroup,
+    sectionIndex
+  );
+  // Convert the new word order to the sequence compared by both input methods.
   currentSequence = buildTypingSequence(currentWords);
 
   // A new section starts at the first character with clean feedback/statistics.
@@ -1222,7 +1352,7 @@ function drawExerciseScreen() {
     fill("#737B89");
     textSize(13);
     text(
-      "Match upper/lowercase and punctuation · Use SHIFT for capitals",
+      "Word order changes each time · Match case and punctuation",
       640,
       247
     );
@@ -1720,14 +1850,10 @@ function drawTestCompleteScreen() {
 // 13. START A TYPING TEST
 // --------------------------------------------------
 
-/** Load the fixed two-paragraph test and reset its counters and timer. */
+/** Load the next shuffled test passage and reset its counters and timer. */
 function startTest() {
-  // Each array entry is a paragraph; joining with newline preserves the
-  // required ENTER between paragraphs in the character sequence.
-  currentWords = [
-    "On a quiet morning, Maya packed a small bag and walked toward the lake. The air was cool, and sunlight moved across the water.",
-    "A blue bird landed nearby. Maya smiled, took a deep breath, and wrote a note about the peaceful day before heading home."
-  ];
+  // Each array entry is a paragraph; the newline means ENTER is part of the test.
+  currentWords = getNextTestPassage();
   currentSequence = currentWords.join("\n").split("");
 
   // Starting or restarting a test begins a fresh run and timer.
@@ -1814,15 +1940,15 @@ function handleAction(action, data) {
     case "tryAgain":
       // In a lesson, rewind to the start of the current word; in a test,
       // restart the entire passage and its counters.
-      currentStep = testMode
-        ? 0
-        : currentSequence.lastIndexOf(" ", currentStep - 1) + 1;
-      feedback = "";
-      feedbackType = "";
-      feedbackUntil = 0;
       if (testMode) {
-        testErrors = 0;
-        testStartTime = millis();
+        // Start a new run with a different passage from the shuffled bag.
+        startTest();
+      } else {
+        // For a lesson, rewind only to the beginning of the current word.
+        currentStep = currentSequence.lastIndexOf(" ", currentStep - 1) + 1;
+        feedback = "";
+        feedbackType = "";
+        feedbackUntil = 0;
       }
       break;
 
@@ -1833,13 +1959,8 @@ function handleAction(action, data) {
     case "retry":
       // Completion-screen retry restarts the current passage or lesson section.
       if (testMode) {
-        currentStep = 0;
-        feedback = "";
-        feedbackType = "";
-        feedbackUntil = 0;
-        testErrors = 0;
-        testStartTime = millis();
-        currentScreen = "exercise";
+        // A fresh test starts with a different passage and a reset timer.
+        startTest();
       } else {
         loadLessonSection(selectedSection);
         currentScreen = "exercise";
