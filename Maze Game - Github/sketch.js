@@ -85,7 +85,27 @@ function draw() {
   for (let i = 0; i < walls.length; i++) {
     rect(walls[i][0], walls[i][1], walls[i][2], walls[i][3]);
   }
+  if(!firstDrag){
+   push();
+
+  translate(150, 425);
+  rotate(-0.18);
+
+  fill(70);
+  noStroke();
+  rect(-75, -22, 155, 45);
+
+  fill(255, 0, 255);
+  textSize(19);
+  textStyle(NORMAL);
+  textAlign(CENTER, CENTER);
+  text("Drag the emoji", 0, 0);
+  
+  pop();
+  
+  }
 if(dragging){
+  firstDrag = true;
   wallCollision();
 }
   // =========================
