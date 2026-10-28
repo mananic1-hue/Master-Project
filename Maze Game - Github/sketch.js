@@ -1,9 +1,14 @@
 let emojiX = 265;
 let emojiY = 472;
 let dragging = false;
+const dragRadius = 20;
+let dragPoint = null;
+let walls = [];
 
 function setup() {
   createCanvas(1280, 670);
+  mazeLayout();
+  
 }
 
 function draw() {
@@ -70,7 +75,17 @@ function draw() {
 
   rect(220, 125, 820, 390);
 
-
+  // Maze layout
+  
+  fill(90);
+  noStroke();
+  // Draws array of walls
+  for (let i = 0; i < walls.length; i++) {
+    rect(walls[i][0], walls[i][1], walls[i][2], walls[i][3]);
+  }
+if(dragging){
+  wallCollision();
+}
   // =========================
   // EXIT
   // =========================
@@ -91,56 +106,12 @@ function draw() {
   fill(0, 255, 0);
   rect(220, 430, 90, 85);
 
-
-  // =========================
-  // MAZE WALLS
-  // =========================
-  fill(90);
-  noStroke();
-
-  // Upper-left wall
-  rect(220, 195, 90, 25);
-  rect(285, 195, 25, 80);
-
-  // Left middle wall
-  rect(220, 330, 190, 25); // Edit
-
-  // Bottom-left small wall
-  rect(310, 430, 25, 85);
-
-  // Top middle wall
-  rect(455, 190, 160, 25);
-
-  // Bottom middle wall
-  rect(405, 445, 330, 25);
-
-  // Middle-right maze walls
-  rect(720, 280, 95, 25);
-  rect(790, 200, 25, 105);
-
-  rect(720, 350, 100, 25);
-  rect(720, 280, 25, 95);
-
-  // Upper-right wall
-  rect(790, 200, 250, 25); // Edit
-
-  // Small vertical right wall
-  rect(930, 240, 25, 80);
-
-  // Right middle wall
-  rect(920, 360, 90, 25);
-
-  // Bottom-right wall
-  rect(700, 430, 145, 25);
-  rect(820, 430, 25, 85);
-
-
   // =========================
   // EMOJI
   // =========================
   textSize(42);
   textAlign(CENTER, CENTER);
-  text("🙂", 265, 472);
+  text("🙂", emojiX, emojiY);
 
 
   // =========================
@@ -178,8 +149,91 @@ function draw() {
 
 // =========================
     
+
+// DRAGGING LOGIC
+
 }
 
+function mouseInCircle(radius) {
+  // Check how far the mouse is from the emoji
+  let d = dist(mouseX, mouseY, emojiX, emojiY);
+  return d < radius;
+  // Only start dragging if we clicked the emoji
+ 
+}
 function mousePressed() {
+  if (mouseInCircle(dragRadius)) {
+    dragging = true;
+  }
+}
+
+function mouseDragged() {
+  if (dragging) {
+    emojiX = mouseX;
+    emojiY = mouseY;
+  }
+}
+
+function mouseReleased() {
+  dragging = false;
+}
+
+function wallCollision(){
+  let death = false;
+  for (let i = 0; i < walls.length; i++) {
+    death = collideRectCircle(walls[i][0], walls[i][1], walls[i][2], walls[i][3], emojiX, emojiY, dragRadius*2);
+    if(death){
+      resetPosition();
+      dragging = false;
+      break;
+    }
+  }
+}
+
+
+function resetPosition(){
+  emojiX = 265;
+  emojiY = 472;
+}
+function mazeLayout(){
+    // =========================
+  // MAZE WALLS
+  // =========================
+  
+  // Upper-left wall
+  walls.push([220, 195, 90, 25]);
+  walls.push([285, 195, 25, 80]);
+
+  // Left middle wall
+  walls.push([220, 330, 190, 25]); // Edit
+
+  // Bottom-left small wall
+  walls.push([310, 430, 25, 85]);
+
+  // Top middle wall
+  walls.push([455, 190, 160, 25]);
+
+  // Bottom middle wall
+  walls.push([405, 445, 330, 25]);
+
+  // Middle-right maze walls
+  walls.push([720, 280, 95, 25]);
+  walls.push([790, 200, 25, 105]);
+
+  walls.push([720, 350, 100, 25]);
+  walls.push([720, 280, 25, 95]);
+
+  // Upper-right wall
+  walls.push([790, 200, 250, 25]); // Edit
+
+  // Small vertical right wall
+  walls.push([930, 240, 25, 80]);
+
+  // Right middle wall
+  walls.push([920, 360, 90, 25]);
+
+  // Bottom-right wall
+  walls.push([700, 430, 145, 25]);
+  walls.push([820, 430, 25, 85]);
 
 }
