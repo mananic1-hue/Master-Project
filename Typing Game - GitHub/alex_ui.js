@@ -32,10 +32,53 @@ const CANVAS_W = 1280;
 const CANVAS_H = 670;
 const APPEARANCE_STORAGE_KEY = "typingGameAppearance";
 const COLOR_THEMES = {
-  classic: { label: "Classic", hue: 0, preview: "#83A6D7" },
-  ocean: { label: "Ocean", hue: 155, preview: "#28A9A1" },
-  sunset: { label: "Sunset", hue: 320, preview: "#E47B68" },
-  lavender: { label: "Lavender", hue: 245, preview: "#9B83CF" }
+  classic: {
+    label: "Calm Blue",
+    page: "#EAF1F8",
+    panel: "#F5F8FC",
+    card: "#FFFFFF",
+    border: "#C3D0DF",
+    text: "#17324D",
+    secondaryText: "#40566D",
+    accent: "#0057B8",
+    completed: "#247A27",
+    preview: "#DCE9F6"
+  },
+  ocean: {
+    label: "Soft Green",
+    page: "#EAF2EC",
+    panel: "#F4F8F5",
+    card: "#FFFFFF",
+    border: "#C8D8CC",
+    text: "#1D3829",
+    secondaryText: "#45594C",
+    accent: "#176B3A",
+    completed: "#247A27",
+    preview: "#DCEADF"
+  },
+  sunset: {
+    label: "Warm Sand",
+    page: "#F4EDE3",
+    panel: "#FAF7F1",
+    card: "#FFFFFF",
+    border: "#DDD0BF",
+    text: "#44382B",
+    secondaryText: "#665746",
+    accent: "#8E3B24",
+    completed: "#247A27",
+    preview: "#F0E2D0"
+  }
+};
+const HIGH_CONTRAST_PALETTE = {
+  page: "#000000",
+  panel: "#000000",
+  card: "#000000",
+  border: "#FFFFFF",
+  text: "#FFFFFF",
+  secondaryText: "#FFFFFF",
+  accent: "#FFFF00",
+  completed: "#00FF66",
+  preview: "#000000"
 };
 
 // These variables are the app's shared state. p5.js calls draw() repeatedly,
@@ -414,7 +457,7 @@ function loadAppearanceSettings() {
   }
 }
 
-/** Save display preferences and apply them to the typing-game canvas. */
+/** Save display preferences in this browser. */
 function saveAppearanceSettings() {
   try {
     localStorage.setItem(
@@ -427,26 +470,13 @@ function saveAppearanceSettings() {
   } catch (error) {
     console.error("Unable to save typing-game appearance settings.", error);
   }
-
-  applyAppearanceSettings();
 }
 
-/** Apply the selected color palette and optional higher contrast to the canvas. */
-function applyAppearanceSettings() {
-  const canvas = document.querySelector("canvas");
-  if (!canvas) return;
-
-  const filters = [];
-  if (highContrastEnabled) {
-    filters.push("contrast(1.4)");
-  }
-
-  const hue = COLOR_THEMES[selectedColorTheme].hue;
-  if (hue !== 0) {
-    filters.push("hue-rotate(" + hue + "deg)", "saturate(1.15)");
-  }
-
-  canvas.style.filter = filters.length > 0 ? filters.join(" ") : "none";
+/** Return the selected palette, or the dedicated accessible high-contrast palette. */
+function getAppearancePalette() {
+  return highContrastEnabled
+    ? HIGH_CONTRAST_PALETTE
+    : COLOR_THEMES[selectedColorTheme];
 }
 
 // --------------------------------------------------
@@ -458,7 +488,6 @@ function setup() {
   loadCompletedLevels();
   loadAppearanceSettings();
   createCanvas(CANVAS_W, CANVAS_H);
-  applyAppearanceSettings();
   // Set a consistent baseline for all later text and rectangle drawing.
   textFont("Trebuchet MS");
   textAlign(CENTER, CENTER);
@@ -475,7 +504,9 @@ function draw() {
   // clicks always match the controls currently visible on the active screen.
   hitboxes = [];
 
-  background("#D0D0D0");
+  const palette = getAppearancePalette();
+  document.body.style.backgroundColor = palette.page;
+  background(palette.page);
 
   if (currentScreen === "lessons") {
     drawLessonsScreen();
@@ -536,9 +567,11 @@ function drawButton(
   // x/y set the top-left corner; w/h set the size in canvas pixels.
   // Use a default when an option is absent; each screen can override only
   // the styles it needs rather than repeating every visual setting.
-  const bg = options.bg || "#FFFFFF";
-  const fg = options.fg || "#111111";
-  const border = options.border || "#555555";
+  const bg = highContrastEnabled
+    ? options.bg === "#6688E8" ? "#FFFF00" : "#FFFFFF"
+    : options.bg || "#FFFFFF";
+  const fg = highContrastEnabled ? "#000000" : options.fg || "#111111";
+  const border = highContrastEnabled ? "#FFFFFF" : options.border || "#555555";
   const size = options.size || 20;
   const radius = options.radius || 12;
 
@@ -571,17 +604,19 @@ function drawButton(
 
 /** Draw the shared navigation bar and the page title. */
 function drawHeader(title) {
+  const palette = getAppearancePalette();
+
   // Draw the background first so the controls and title sit on top of it.
   drawGradient(
     20, 12,
     1240, 72,
-    "#D4E2F5",
-    "#83A6D7"
+    highContrastEnabled ? "#000000" : "#D4E2F5",
+    highContrastEnabled ? "#1A1A1A" : "#83A6D7"
   );
 
   // Outline the gradient bar.
   noFill();
-  stroke("#222222");
+  stroke(highContrastEnabled ? "#FFFFFF" : "#222222");
   strokeWeight(2);
   rect(20, 12, 1240, 72);
 
@@ -640,7 +675,7 @@ function drawHeader(title) {
 
   // Center: show the current screen's title.
   noStroke();
-  fill("#111111");
+  fill(palette.text);
   textSize(30);
   textStyle(BOLD);
   text(title, 650, 48);
@@ -662,25 +697,41 @@ function drawHeader(title) {
 
 /** Let learners customize contrast and the typing game's color palette. */
 function drawAppearanceScreen() {
+  const palette = getAppearancePalette();
+
   drawHeader("Appearance");
   drawWorkspace();
 
   noStroke();
-  fill("#222222");
+  fill(palette.text);
   textSize(20);
   text("Choose a color theme", 640, 155);
 
   const themeIDs = Object.keys(COLOR_THEMES);
+  const themeWidth = 250;
+  const themeGap = 35;
+  const themeStartX =
+    (CANVAS_W - themeIDs.length * themeWidth -
+      (themeIDs.length - 1) * themeGap) / 2;
   for (let i = 0; i < themeIDs.length; i++) {
     const themeID = themeIDs[i];
     const theme = COLOR_THEMES[themeID];
-    const x = 75 + i * 285;
+    const x = themeStartX + i * (themeWidth + themeGap);
     const selected = selectedColorTheme === themeID;
 
-    stroke(selected ? "#222222" : "#888888");
+    const borderColor = highContrastEnabled
+      ? selected ? "#FFFFFF" : "#888888"
+      : selected ? "#222222" : "#888888";
+    stroke(borderColor);
     strokeWeight(selected ? 3 : 1);
     fill(theme.preview);
     rect(x, 195, 250, 100, 14);
+    noStroke();
+    fill(theme.accent);
+    textSize(44);
+    textStyle(BOLD);
+    text("Aa", x + 125, 245);
+    textStyle(NORMAL);
 
     drawButton(
       x,
@@ -713,15 +764,17 @@ function drawAppearanceScreen() {
   );
 
   noStroke();
-  fill("#444444");
+  fill(palette.secondaryText);
   textSize(16);
   text("Your appearance choices are saved in this browser.", 640, 545);
 }
 
 /** Draw the shared background panel used by lesson, practice, and result views. */
 function drawWorkspace() {
+  const palette = getAppearancePalette();
+
   noStroke();
-  fill("#CECECE");
+  fill(palette.panel);
 
   rect(25, 96, 1230, 550, 8);
 }
@@ -730,7 +783,15 @@ function drawWorkspace() {
  * Draw either a count-based progress bar or one whose segment states are given
  * explicitly as booleans.
  */
-function drawProgressBar(x, y, w, h, total, completed) {
+function drawProgressBar(
+  x,
+  y,
+  w,
+  h,
+  total,
+  completed,
+  completeColor = getAppearancePalette().completed
+) {
   // There is no useful segment width when the requested count is zero.
   if (total <= 0) return;
 
@@ -747,12 +808,12 @@ function drawProgressBar(x, y, w, h, total, completed) {
       : i < completed;
 
     if (isComplete) {
-      fill("#75E849");
+      fill(completeColor);
     } else {
       fill("#F3F3F3");
     }
 
-    stroke("#777777");
+    stroke(getAppearancePalette().border);
     strokeWeight(1);
 
     rect(
@@ -777,6 +838,8 @@ function displayKey(key) {
 
 /** Render lesson choices, each level's section progress, and its start control. */
 function drawLessonsScreen() {
+  const palette = getAppearancePalette();
+
   // Add the shared page layout, then show lesson choices and level cards.
   drawHeader("Typing Lessons");
   drawWorkspace();
@@ -820,17 +883,17 @@ function drawLessonsScreen() {
   drawGradient(
     475, 120,
     735, 495,
-    "#D9E5F7",
-    "#8DADD9"
+    palette.panel,
+    palette.page
   );
 
-  stroke("#777777");
+  stroke(palette.border);
   strokeWeight(1.5);
   noFill();
   rect(475, 120, 735, 495, 55);
 
   noStroke();
-  fill("#111111");
+  fill(palette.text);
   textAlign(LEFT, CENTER);
   textSize(27);
   textStyle(BOLD);
@@ -850,14 +913,14 @@ function drawLessonsScreen() {
     const cardH = 113;
 
     // Each card is positioned using the group's index in the list.
-    fill("#FFFFFF");
-    stroke("#707070");
+    fill(palette.card);
+    stroke(palette.border);
     strokeWeight(1.5);
     rect(cardX, cardY, cardW, cardH, 15);
 
     // Display a human-friendly number; array indexes start at zero.
     noStroke();
-    fill("#111111");
+    fill(palette.text);
     textSize(34);
     textStyle(BOLD);
     text(i + 1, cardX + 40, cardY + 35);
@@ -904,7 +967,7 @@ function drawLessonsScreen() {
     );
 
     noStroke();
-    fill("#444444");
+    fill(palette.secondaryText);
     textSize(13);
     text(
       completedLevels[selectedLesson][i].filter(Boolean).length +
@@ -915,7 +978,7 @@ function drawLessonsScreen() {
   }
 
   noStroke();
-  fill("#333333");
+  fill(palette.secondaryText);
   textSize(14);
   text(
     "Progress saves automatically in this browser.",
@@ -930,6 +993,8 @@ function drawLessonsScreen() {
 
 /** Show the selected section's introduction and controls before practice. */
 function drawVideoScreen() {
+  const palette = getAppearancePalette();
+
   // The selection indexes identify which title and section introduction to show.
   const lesson = lessons[selectedLesson];
   const group = lesson.groups[selectedGroup];
@@ -938,14 +1003,14 @@ function drawVideoScreen() {
   drawWorkspace();
 
   // Main white panel stands in for a video player.
-  fill("#F7F7F7");
-  stroke("#FFFFFF");
+  fill(palette.card);
+  stroke(palette.border);
   strokeWeight(8);
   rect(205, 145, 870, 405);
 
   // This text changes when the play button is clicked.
   noStroke();
-  fill("#333333");
+  fill(palette.text);
   textSize(34);
   textStyle(BOLD);
   text(
@@ -955,7 +1020,7 @@ function drawVideoScreen() {
   );
   textStyle(NORMAL);
 
-  fill("#707070");
+  fill(palette.secondaryText);
   textSize(19);
   text(
     "Get ready to type this short section.",
@@ -1014,7 +1079,7 @@ function drawVideoScreen() {
   );
 
   noStroke();
-  fill("#333333");
+  fill(palette.secondaryText);
   textSize(14);
   text(
     "Skip the introduction and start this section.",
@@ -1104,12 +1169,12 @@ function skipVideo() {
 function drawVirtualKey(x, y, w, h, label, active) {
   // The expected key gets feedback coloring; inactive keys retain a neutral style.
   if (active && feedbackType === "bad") {
-    fill("#F2A5A5");
-    stroke("#C33A3A");
+    fill(highContrastEnabled ? "#FF6666" : "#F2A5A5");
+    stroke(highContrastEnabled ? "#FF6666" : "#C33A3A");
     strokeWeight(2.5);
   } else if (active && feedbackType === "word") {
-    fill("#A8E5A1");
-    stroke("#52A04D");
+    fill(highContrastEnabled ? "#00FF66" : "#A8E5A1");
+    stroke(highContrastEnabled ? "#00FF66" : "#52A04D");
     strokeWeight(2.5);
   } else if (active) {
     fill("#F3DD4A");
@@ -1283,6 +1348,7 @@ function drawVirtualKeyboard() {
  * whether it is already typed, currently expected, or still upcoming.
  */
 function drawTestPassage() {
+  const palette = getAppearancePalette();
   const left = 145;
   const top = 165;
   const maxWidth = 990;
@@ -1349,17 +1415,17 @@ function drawTestPassage() {
         // The colors distinguish completed input, the current target, and
         // future text without changing the source passage.
         if (item.index < currentStep) {
-          fill("#247A27");
+          fill(palette.completed);
         } else if (item.index === currentStep) {
-          fill("#245BC5");
+          fill(palette.accent);
         } else {
-          fill("#333333");
+          fill(palette.text);
         }
 
         text(item.character, x, y);
 
         if (item.index === currentStep) {
-          stroke("#245BC5");
+          stroke(palette.accent);
           strokeWeight(2.5);
           line(x, y + 15, x + characterWidth, y + 15);
           noStroke();
@@ -1382,6 +1448,7 @@ function drawTestPassage() {
 
 /** Center the active lesson word and mark typed, next, and remaining letters. */
 function drawCurrentWord() {
+  const palette = getAppearancePalette();
   // Count spaces already typed to determine which word is currently active.
   const wordIndex = currentSequence
     .slice(0, currentStep)
@@ -1413,11 +1480,11 @@ function drawCurrentWord() {
     // Mark the prefix already entered, underline the next letter, and leave
     // the remainder dark to make the learner's position obvious.
     if (i < typedCharacters) {
-      fill("#247A27");
+      fill(palette.completed);
     } else if (i === typedCharacters) {
-      fill("#6688E8");
+      fill(palette.accent);
     } else {
-      fill("#111111");
+      fill(palette.text);
     }
 
     text(
@@ -1427,7 +1494,7 @@ function drawCurrentWord() {
     );
 
     if (i === typedCharacters) {
-      stroke("#6688E8");
+      stroke(palette.accent);
       strokeWeight(3);
       line(x, 232, x + characterWidth, 232);
       noStroke();
@@ -1445,6 +1512,7 @@ function drawCurrentWord() {
 
 /** Render practice/test prompts, keyboard, feedback, progress, and navigation. */
 function drawExerciseScreen() {
+  const palette = getAppearancePalette();
   // Expire temporary feedback by comparing p5's elapsed time with its deadline.
   if (feedbackUntil > 0 && millis() >= feedbackUntil) {
     feedback = "";
@@ -1468,16 +1536,19 @@ function drawExerciseScreen() {
   const target = currentSequence[currentStep];
   const completedSectionCount = completedLevels[selectedLesson][selectedGroup]
     .filter(Boolean).length;
-
-  // Main prompt area. The test card is taller because it contains a passage.
-  fill("#FFFFFF");
-  stroke(
-    feedbackType === "bad" && millis() < feedbackUntil
+  const promptBorder = highContrastEnabled
+    ? feedbackType === "bad" && millis() < feedbackUntil
+      ? "#FF6666"
+      : palette.text
+    : feedbackType === "bad" && millis() < feedbackUntil
       ? "#D94F4F"
       : feedbackType === "word" && millis() < feedbackUntil
         ? "#58A65C"
-        : "#222222"
-  );
+        : "#222222";
+
+  // Main prompt area. The test card is taller because it contains a passage.
+  fill(palette.card);
+  stroke(promptBorder);
   strokeWeight(feedbackType === "bad" ? 3 : 1.5);
   // Choose a card size: the test needs room for the full passage.
   // Tests show the passage; lessons show only the word currently being typed.
@@ -1488,7 +1559,7 @@ function drawExerciseScreen() {
   }
 
   noStroke();
-  fill("#666666");
+  fill(palette.secondaryText);
   textSize(19);
   text(
     testMode
@@ -1511,7 +1582,7 @@ function drawExerciseScreen() {
   } else {
     drawCurrentWord();
     noStroke();
-    fill("#737B89");
+    fill(palette.secondaryText);
     textSize(13);
     text(
       "Word order changes each time · Match case and punctuation",
@@ -1521,12 +1592,12 @@ function drawExerciseScreen() {
   }
 
   // This label reminds learners whether capital letters must match exactly.
-  fill(testMode ? "#F0F4FF" : "#F4F7FB");
-  stroke(testMode ? "#8CA8E5" : "#AAB6C8");
+  fill(palette.panel);
+  stroke(palette.secondaryText);
   strokeWeight(1);
   rect(962, 124, 105, 27, 13);
   noStroke();
-  fill("#40557A");
+  fill(palette.text);
   textSize(11);
   textStyle(BOLD);
   text(testMode ? "EXACT MATCH" : "CASE MATTERS", 1014, 138);
@@ -1540,11 +1611,11 @@ function drawExerciseScreen() {
   noStroke();
 
   if (feedbackType === "good") {
-    fill("#247A27");
+    fill(palette.completed);
   } else if (feedbackType === "bad") {
-    fill("#A52F2F");
+    fill(highContrastEnabled ? "#FF6666" : "#A52F2F");
   } else {
-    fill("#333333");
+    fill(palette.text);
   }
 
   textSize(17);
@@ -1554,18 +1625,18 @@ function drawExerciseScreen() {
     : 0;
   if (feedback && millis() < feedbackUntil) {
     noStroke();
-    fill(
-      feedbackType === "bad"
+    fill(highContrastEnabled
+      ? palette.panel
+      : feedbackType === "bad"
         ? "#FCE3E3"
         : feedbackType === "word"
           ? "#E5F6E5"
-          : "#EEF3FC"
-    );
+          : "#EEF3FC");
     rect(350 + feedbackOffset, feedbackY - 19, 580, 38, 12);
   }
 
   if (!testMode && currentScreen === "exercise") {
-    fill("#444444");
+    fill(palette.secondaryText);
     textSize(13);
     text(
       "Sections completed: " + completedSectionCount + " / " +
@@ -1578,12 +1649,12 @@ function drawExerciseScreen() {
   noStroke();
   fill(
     feedbackType === "bad"
-      ? "#A52F2F"
+      ? highContrastEnabled ? "#FF6666" : "#A52F2F"
       : feedbackType === "word"
-        ? "#247A27"
+        ? palette.completed
         : feedbackType === "good"
-          ? "#386FBA"
-          : "#333333"
+          ? palette.accent
+          : palette.text
   );
   textSize(17);
   text(feedback, 640 + feedbackOffset, feedbackY);
@@ -1598,10 +1669,11 @@ function drawExerciseScreen() {
     testMode ? 40 : currentSequence.length,
     testMode
       ? Math.floor((currentStep / currentSequence.length) * 40)
-      : currentStep
+      : currentStep,
+    palette.completed
   );
 
-  fill("#333333");
+  fill(palette.secondaryText);
   textSize(14);
   if (testMode) {
     // Clamp elapsed time to one second so a freshly started test cannot divide
@@ -1634,7 +1706,7 @@ function drawExerciseScreen() {
       lessons[selectedLesson].groups[selectedGroup].sections.length,
       completedLevels[selectedLesson][selectedGroup]
     );
-    fill("#333333");
+    fill(palette.secondaryText);
     textSize(13);
     text(
       "Words: " + currentWords.length +
@@ -1776,6 +1848,8 @@ function answerKey(pressedKey) {
 
 /** Show section-level celebration and offer the next section or a replay. */
 function drawCompleteScreen() {
+  const palette = getAppearancePalette();
+
   // Tests have their own result metrics and actions, but share this screen state.
   if (testMode) {
     drawTestCompleteScreen();
@@ -1792,8 +1866,10 @@ function drawCompleteScreen() {
   const sectionNumber = selectedSection + 1;
 
   // The card heading and color depend on whether the whole level is complete.
-  fill("#FFFFFF");
-  stroke(allSectionsComplete ? "#75B957" : "#6688E8");
+  fill(palette.card);
+  stroke(highContrastEnabled
+    ? palette.border
+    : allSectionsComplete ? "#75B957" : "#6688E8");
   strokeWeight(2);
   rect(250, 135, 780, 475, 32);
 
@@ -1826,13 +1902,13 @@ function drawCompleteScreen() {
   text("★", 640, 205);
   textStyle(NORMAL);
 
-  fill("#287D2B");
+  fill(palette.accent);
   textSize(40);
   textStyle(BOLD);
   text(allSectionsComplete ? "Level Complete!" : "Section Complete!", 640, 270);
   textStyle(NORMAL);
 
-  fill("#333333");
+  fill(palette.text);
   textSize(19);
   text(
     allSectionsComplete
@@ -1885,7 +1961,7 @@ function drawCompleteScreen() {
   );
 
   noStroke();
-  fill("#444444");
+  fill(palette.secondaryText);
   textSize(15);
   text(
     "Mistakes this section: " + lessonMistakes +
@@ -1897,6 +1973,8 @@ function drawCompleteScreen() {
 
 /** Calculate and display final typing-test speed, accuracy, errors, and time. */
 function drawTestCompleteScreen() {
+  const palette = getAppearancePalette();
+
   // Avoid a zero-duration division if the test was completed almost instantly.
   const elapsedSeconds = Math.max(
     1,
@@ -1915,8 +1993,8 @@ function drawTestCompleteScreen() {
   drawHeader("Typing Test Results");
   drawWorkspace();
 
-  fill("#FFFFFF");
-  stroke("#6688E8");
+  fill(palette.card);
+  stroke(highContrastEnabled ? palette.border : "#6688E8");
   strokeWeight(2);
   rect(220, 118, 840, 505, 30);
 
@@ -1930,13 +2008,13 @@ function drawTestCompleteScreen() {
   text("★", 640, 178);
   textStyle(NORMAL);
 
-  fill("#287D2B");
+  fill(palette.accent);
   textSize(39);
   textStyle(BOLD);
   text("Congratulations!", 640, 237);
   textStyle(NORMAL);
 
-  fill("#444444");
+  fill(palette.secondaryText);
   textSize(18);
   text(
     "You finished the full typing test. Keep practicing to improve your score!",
@@ -1956,24 +2034,24 @@ function drawTestCompleteScreen() {
   for (let i = 0; i < stats.length; i++) {
     const x = 270 + i * 187;
 
-    fill("#F5F7FB");
-    stroke(stats[i].color);
+    fill(palette.panel);
+    stroke(highContrastEnabled ? palette.accent : stats[i].color);
     strokeWeight(2);
     rect(x, 320, 170, 105, 14);
 
     noStroke();
-    fill("#555555");
+    fill(palette.secondaryText);
     textSize(13);
     textStyle(BOLD);
     text(stats[i].label, x + 85, 345);
 
-    fill(stats[i].color);
+    fill(highContrastEnabled ? palette.accent : stats[i].color);
     textSize(27);
     text(stats[i].value, x + 85, 388);
     textStyle(NORMAL);
   }
 
-  fill("#444444");
+  fill(palette.secondaryText);
   textSize(16);
   text("Passage progress", 640, 455);
   drawProgressBar(
