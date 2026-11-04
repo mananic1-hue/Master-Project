@@ -14,11 +14,14 @@ falls down a single lane into a press box and waits for the learner. Press the
 physical key or click the box once the tile fits inside; there is no need to
 wait for it to finish settling.
 Typing Code has three levels: short words, short complete sentences, and longer
-words. The sentence level shows each full sentence as you type. Completed
-sections are saved automatically in the current browser and restored when the
-game is opened again. Use **Reset Progress** on the lesson screen to clear all
-saved lesson progress. This local save does not sync to other browsers or
-devices.
+words. Word prompts and complete sentences are randomized on each start or
+retry. The quiz generates new two-paragraph passages from combinations of
+names, places, objects, and activities, avoiding repeats during the current
+browser session. The sentence level shows each full sentence as you type.
+Completed sections are saved automatically in the current browser and restored
+when the game is opened again. Use **Reset Progress** on the lesson screen to
+clear all saved lesson progress. This local save does not sync to other
+browsers or devices.
 Use **Style** to choose a Calm Blue, Soft Green, or Warm Sand theme. Themes
 change the game background and typing text while keeping the layout and buttons
 familiar. Turn on **High contrast** for a deep, theme-tinted background, bright

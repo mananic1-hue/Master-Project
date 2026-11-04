@@ -149,6 +149,7 @@ let completionAnimationStart = 0;
 let completionParticles = [];
 // Remember the last lesson prompt for each section so a restart changes it.
 let lastLessonPrompts = {};
+let randomizedSentencePrompts = {};
 let lastKeySequences = {};
 
 // Completion shape: completedLevels[lessonID][groupIndex][sectionIndex].
@@ -170,9 +171,8 @@ let lessonMistakes = 0;
 let testMode = false;
 let testErrors = 0;
 let testStartTime = 0;
-// Test passages are drawn from a shuffled bag, then reshuffled after all are used.
-let randomizedTestPassages = [];
-let lastTestPassage = "";
+// Keep generated quiz prompts unique within the current browser session.
+let usedTestPassages = new Set();
 let videoPlaying = false;
 // The virtual Shift state applies to the next virtual letter only.
 let virtualShift = false;
@@ -242,6 +242,12 @@ const lessons = {
     groups: [
       {
         title: "Level 1: Short Words",
+        practiceWords: [
+          "cat", "dog", "sun", "red", "fox", "hat", "run", "big", "map",
+          "bed", "cup", "box", "hen", "top", "leg", "win", "fun", "jam",
+          "bus", "pen", "van", "hop", "sit", "mop", "web", "six", "zip",
+          "mud", "bug", "lip", "net", "pot", "fan", "get", "fit", "hot"
+        ],
         sections: [
           ["The", "cat", "ran."],
           ["A", "red", "fox", "jumps!"],
@@ -251,6 +257,26 @@ const lessons = {
       {
         title: "Level 2: Type a Sentence",
         sentencePractice: true,
+        sentencePrompts: [
+          "The cat can run.",
+          "We see a big dog.",
+          "I like my blue hat.",
+          "A red fox can hop.",
+          "The sun is warm.",
+          "My dog likes to nap.",
+          "We can play a game.",
+          "The bird can fly.",
+          "I see a green frog.",
+          "A small bug is here.",
+          "You can make a big map.",
+          "The blue bus is fast.",
+          "We like the sunny day.",
+          "My red cup is on top.",
+          "The dog ran to the van.",
+          "I can see the bright sun.",
+          "A cat sat on my bed.",
+          "The hen has a little egg."
+        ],
         sections: [
           ["The", "cat", "can", "run."],
           ["We", "see", "a", "big", "dog."],
@@ -259,6 +285,15 @@ const lessons = {
       },
       {
         title: "Level 3: Longer Words",
+        practiceWords: [
+          "practice", "progress", "typing", "smooth", "focus", "improve",
+          "every", "day", "careful", "quickly", "bright", "learning",
+          "helpful", "remember", "computer", "keyboard", "creative",
+          "friendly", "important", "together", "favorite", "beautiful",
+          "wonderful", "challenge", "confident", "discover", "adventure",
+          "excellent", "delightful", "knowledge", "excellent", "curious",
+          "thoughtful", "enjoyable", "powerful", "successful", "patient"
+        ],
         sections: [
           ["Practice", "makes", "progress."],
           ["Typing", "feels", "smooth", "with", "focus."],
@@ -286,34 +321,49 @@ function isFallingKeyReady() {
     FALLING_KEY_DURATION_MS * FALLING_KEY_READY_FRACTION;
 }
 
-// Each test has two paragraphs so the learner also practices pressing ENTER.
-// The passages are original and cover a range of everyday typing vocabulary.
-const testPassages = [
-  [
-    "Mira packed a small bag and walked toward the lake. The cool air moved through the trees, and sunlight crossed the water.",
-    "A blue bird landed nearby. Mira wrote a note about the quiet morning before following the path back home."
+// Each quiz passage is generated from these combinations so practice can keep
+// changing without downloading or maintaining a fixed passage list.
+const testPassageWords = {
+  names: [
+    "Mira", "Leo", "Nina", "Sam", "Ava", "Owen", "Maya", "Jordan",
+    "Riley", "Casey", "Kai", "Tara"
   ],
-  [
-    "The class built a paper tower and tested it near the window. Their first design leaned, so they changed the base.",
-    "They tried again and watched it stand tall beside the books. Then they wrote down what made the new design stronger."
+  places: [
+    "garden", "station", "library", "harbor", "workshop", "meadow",
+    "museum", "market", "trail", "classroom", "shore", "greenhouse"
   ],
-  [
-    "A warm breeze crossed the garden as Leo watered the young plants. The soil felt soft beneath his shoes.",
-    "He marked each row on a chart and returned the tools before the afternoon rain began to fall across the yard."
+  animals: [
+    "rabbit", "fox", "bird", "turtle", "puppy", "otter", "horse",
+    "squirrel", "kitten", "duck", "butterfly", "dolphin"
   ],
-  [
-    "Nina followed a map through the town square and found a small shop beside the bridge. A bell rang as she entered.",
-    "She asked for directions, thanked the shopkeeper, and took the path along the river toward the old stone steps."
+  objects: [
+    "basket", "notebook", "lantern", "camera", "map", "parcel", "compass",
+    "lunchbox", "toolbox", "sketchbook", "telescope", "journal", "umbrella"
   ],
-  [
-    "The bright moon appeared while the campers set up their tent. They shared a warm meal near the trail.",
-    "Later, they listened to the wind, checked their supplies, and planned a morning hike through the nearby hills."
+  adjectives: [
+    "quiet", "bright", "gentle", "curious", "colorful", "wooden", "silver",
+    "small", "fresh", "sunny", "peaceful", "lively"
   ],
-  [
-    "A robot rolled across the floor and stopped beside a red box. Sam checked its wheels and tightened one small screw.",
-    "After the repair, the robot moved again and carried the box across the room to a shelf near the bright window."
+  actions: [
+    "waited", "wandered", "rested", "strolled", "paused", "played",
+    "slept", "swam", "trotted", "glided", "explored", "hopped"
+  ],
+  times: [
+    "cool morning", "sunny afternoon", "quiet evening", "spring day",
+    "Saturday morning", "bright autumn day", "warm summer evening",
+    "cloudy afternoon", "early morning", "clear night"
+  ],
+  activities: [
+    "explore", "relax", "learn something new", "take a walk",
+    "practice drawing", "look for birds", "watch the sunset", "read quietly",
+    "meet a friend", "take a few photos"
+  ],
+  topics: [
+    "local birds", "the night sky", "old maps", "garden plants",
+    "simple machines", "ocean life", "weather patterns", "folk music",
+    "wild flowers", "distant planets", "forest animals", "painted signs"
   ]
-];
+};
 
 /**
  * Convert a section's words into the character-by-character answer sequence.
@@ -448,7 +498,7 @@ function drawKeyBubble(key, x, y, w, h, active, isSpace) {
 function createRandomizedLessonPrompt(lessonID, groupIndex, sectionIndex) {
   const group = lessons[lessonID].groups[groupIndex];
   const wordPool = [...new Set(
-    group.sections.flat().map(word =>
+    (group.practiceWords || group.sections.flat()).map(word =>
       word.replace(/[.,!?;:]+$/g, "").toLowerCase()
     )
   )];
@@ -491,32 +541,84 @@ function createRandomizedLessonPrompt(lessonID, groupIndex, sectionIndex) {
   return promptWords;
 }
 
-/**
- * Select one test passage from a shuffled bag.
- * A passage will not repeat until the other passages have been used.
- */
-function getNextTestPassage() {
-  if (randomizedTestPassages.length === 0) {
-    randomizedTestPassages = shuffleItems(testPassages);
-
-    // The next passage comes from the end of the bag, so avoid putting the
-    // previous passage there when a new shuffled batch is created.
-    if (
-      randomizedTestPassages.length > 1 &&
-      randomizedTestPassages[randomizedTestPassages.length - 1].join("\n") ===
-        lastTestPassage
-    ) {
-      const lastIndex = randomizedTestPassages.length - 1;
-      [randomizedTestPassages[lastIndex], randomizedTestPassages[lastIndex - 1]] = [
-        randomizedTestPassages[lastIndex - 1],
-        randomizedTestPassages[lastIndex]
-      ];
-    }
+/** Select a fresh complete sentence for the sentence-practice lesson. */
+function createRandomizedSentencePrompt(lessonID, groupIndex) {
+  const group = lessons[lessonID].groups[groupIndex];
+  const promptKey = lessonID + ":" + groupIndex + ":sentences";
+  const previousPrompt = lastLessonPrompts[promptKey];
+  if (
+    !Array.isArray(randomizedSentencePrompts[promptKey]) ||
+    randomizedSentencePrompts[promptKey].length === 0
+  ) {
+    const newBatch = shuffleItems(
+      group.sentencePrompts.filter(sentence => sentence !== previousPrompt)
+    );
+    randomizedSentencePrompts[promptKey] = newBatch.length > 0
+      ? newBatch
+      : shuffleItems(group.sentencePrompts);
   }
 
-  const passage = randomizedTestPassages.pop();
-  lastTestPassage = passage.join("\n");
-  return [...passage];
+  const sentence = randomizedSentencePrompts[promptKey].pop();
+  lastLessonPrompts[promptKey] = sentence;
+  return sentence.split(" ");
+}
+
+/** Generate four varied sentences arranged as two quiz paragraphs. */
+function createGeneratedTestPassage() {
+  const words = testPassageWords;
+  const choose = list => list[Math.floor(Math.random() * list.length)];
+  const withArticle = noun =>
+    (/^[aeiou]/i.test(noun) ? "an " : "a ") + noun;
+  const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
+  const name = choose(words.names);
+  const place = choose(words.places);
+  const animal = choose(words.animals);
+  const object = choose(words.objects);
+  const adjective = choose(words.adjectives);
+  const time = choose(words.times);
+  const topic = choose(words.topics);
+  const activities = shuffleItems(words.activities);
+  const actions = shuffleItems(words.actions);
+  const sentences = shuffleItems([
+    "On a " + time + ", " + name + " visited the " + place +
+      " to " + activities[0] + ".",
+    capitalize(
+      withArticle(adjective) + " " + animal + " " + actions[0] +
+      " beside the " + place + "."
+    ),
+    "The " + adjective + " " + object + " helped " + name +
+      " find the way through the " + place + ".",
+    "That " + time + ", " + name + " studied " + topic +
+      " and wrote notes in a " + choose(["notebook", "journal", "sketchbook"]) + ".",
+    "At the " + place + ", " + name + " learned about " + topic +
+      " and asked a thoughtful question.",
+    "After a short walk, " + name + " shared " + withArticle(adjective) +
+      " " + object + " with a friend.",
+    name + " took " + withArticle(object) + " outside and drew the " +
+      adjective + " " + place + ".",
+    "Near the " + place + ", " + withArticle(animal) + " " + actions[1] +
+      " while " + name + " watched from a safe distance."
+  ]);
+  return [
+    sentences.slice(0, 2).join(" "),
+    sentences.slice(2, 4).join(" ")
+  ];
+}
+
+/**
+ * Generate a new test passage and avoid reusing one in this browser session.
+ */
+function getNextTestPassage() {
+  let passage;
+  let passageText;
+
+  do {
+    passage = createGeneratedTestPassage();
+    passageText = passage.join("\n");
+  } while (usedTestPassages.has(passageText));
+
+  usedTestPassages.add(passageText);
+  return passage;
 }
 
 /**
@@ -1307,7 +1409,10 @@ function loadLessonSection(sectionIndex) {
       sectionIndex
     );
   } else if (group.sentencePractice) {
-    currentWords = [...group.sections[sectionIndex]];
+    currentWords = createRandomizedSentencePrompt(
+      selectedLesson,
+      selectedGroup
+    );
     currentSequence = buildTypingSequence(currentWords);
   } else {
     // Build a shuffled prompt from this level's vocabulary. The section index
