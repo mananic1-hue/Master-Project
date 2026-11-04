@@ -145,6 +145,8 @@ let fallingKeyStartTime = 0;
 let keyBubbleAnimationKey = "";
 let keyBubbleAnimationStart = 0;
 let keyBubbleAnimationCorrect = true;
+let completionAnimationStart = 0;
+let completionParticles = [];
 // Remember the last lesson prompt for each section so a restart changes it.
 let lastLessonPrompts = {};
 let lastKeySequences = {};
@@ -1865,6 +1867,9 @@ function drawExerciseScreen() {
   // If all keys have been completed, show completion.
   if (currentStep >= currentSequence.length) {
     currentScreen = "complete";
+    if (!testMode && completionAnimationStart === 0) {
+      startCompletionCelebration();
+    }
     return;
   }
 
@@ -2177,6 +2182,7 @@ function answerKey(pressedKey) {
       if (!testMode) {
         completedLevels[selectedLesson][selectedGroup][selectedSection] = true;
         saveCompletedLevels();
+        startCompletionCelebration();
       }
       currentScreen = "complete";
     } else {
@@ -2223,6 +2229,56 @@ function answerKey(pressedKey) {
 // 12. COMPLETION SCREEN
 // --------------------------------------------------
 
+/** Start or replay the badge animation and its short particle burst. */
+function startCompletionCelebration() {
+  completionAnimationStart = millis();
+  completionParticles = [];
+
+  const particleColors = ["#F0F34D", "#75B957", "#6688E8", "#E58D7D"];
+  for (let i = 0; i < 32; i++) {
+    const angle = (TWO_PI * i) / 32 + random(-0.12, 0.12);
+    const speed = random(0.07, 0.16);
+    completionParticles.push({
+      angle,
+      speed,
+      size: random(5, 10),
+      rotation: random(TWO_PI),
+      spin: random(-0.008, 0.008),
+      color: random(particleColors)
+    });
+  }
+}
+
+/** Draw the short-lived confetti burst from the completion badge. */
+function drawCompletionParticles() {
+  const elapsed = millis() - completionAnimationStart;
+  const lifetime = 2200;
+
+  for (const particle of completionParticles) {
+    const progress = elapsed / lifetime;
+    if (progress < 0 || progress >= 1) continue;
+
+    const distance = particle.speed * elapsed;
+    const x = 640 + Math.cos(particle.angle) * distance;
+    const y = 192 + Math.sin(particle.angle) * distance +
+      0.00022 * elapsed * elapsed;
+    const particleColor = color(particle.color);
+    particleColor.setAlpha(255 * (1 - progress));
+
+    push();
+    translate(x, y);
+    rotate(particle.rotation + particle.spin * elapsed);
+    noStroke();
+    fill(particleColor);
+    rect(-particle.size / 2, -particle.size / 2, particle.size, particle.size, 2);
+    pop();
+  }
+
+  if (elapsed >= lifetime) {
+    completionParticles = [];
+  }
+}
+
 /** Show section-level celebration and offer the next section or a replay. */
 function drawCompleteScreen() {
   const palette = getAppearancePalette();
@@ -2231,6 +2287,10 @@ function drawCompleteScreen() {
   if (testMode) {
     drawTestCompleteScreen();
     return;
+  }
+
+  if (completionAnimationStart === 0) {
+    startCompletionCelebration();
   }
 
   drawHeader("Lesson Complete");
@@ -2250,39 +2310,88 @@ function drawCompleteScreen() {
   strokeWeight(2);
   rect(250, 135, 780, 475, 32);
 
+  drawCompletionParticles();
+
+  const bannerX = 640;
+  const bannerY = 192;
+  const bannerHovered = mouseX >= bannerX - 205 &&
+    mouseX <= bannerX + 205 &&
+    mouseY >= bannerY - 45 &&
+    mouseY <= bannerY + 45;
+  cursor(bannerHovered ? HAND : ARROW);
+  const animationTime = millis() - completionAnimationStart;
+  const bannerPulse = 1 + Math.sin(animationTime / 210) * 0.025;
+  const bannerColors = [
+    palette.accent,
+    "#E58D7D",
+    "#75B957",
+    "#D9A21B",
+    "#6688E8",
+    "#E58D7D",
+    palette.accent,
+    "#75B957",
+    "#D9A21B",
+    "#6688E8",
+    palette.accent
+  ];
+  const celebrationText = "YOU DID IT!";
+
+  push();
+  translate(bannerX, bannerY);
+  rotate(bannerHovered ? Math.sin(animationTime / 100) * 0.018 : 0);
+  scale(bannerHovered ? 1.035 : bannerPulse);
+
   noStroke();
-  fill("#F0F34D");
-  ellipse(640, 205, 76, 76);
+  fill(highContrastEnabled ? palette.border : "#DCE6F2");
+  rect(-205, -42, 410, 84, 26);
+  fill(highContrastEnabled ? palette.card : "#FFFFFF");
+  rect(-199, -47, 398, 84, 26);
 
-  // Place ten small celebration dots evenly around the badge.
-  for (let i = 0; i < 10; i++) {
-    const angle = (TWO_PI * i) / 10;
-    const colorIndex = i % 3;
-    fill(
-      colorIndex === 0
-        ? "#75B957"
-        : colorIndex === 1
-          ? "#6688E8"
-          : "#E58D7D"
-    );
-    ellipse(
-      640 + Math.cos(angle) * 62,
-      205 + Math.sin(angle) * 62,
-      9,
-      9
-    );
-  }
-
-  fill("#664E00");
-  textSize(46);
+  textSize(38);
   textStyle(BOLD);
-  text("★", 640, 205);
+  textAlign(LEFT, CENTER);
+  const characterWidths = [...celebrationText].map(character =>
+    textWidth(character)
+  );
+  const totalTextWidth = characterWidths.reduce(
+    (total, width) => total + width,
+    0
+  );
+  let characterX = -totalTextWidth / 2;
+
+  for (let i = 0; i < celebrationText.length; i++) {
+    const character = celebrationText[i];
+    const characterWidth = characterWidths[i];
+    const bounce = Math.sin(animationTime / 125 - i * 0.58) *
+      (bannerHovered ? 9 : 5);
+    fill(character === " " ? palette.text : bannerColors[i]);
+    textSize(38);
+    text(character, characterX, bounce);
+    characterX += characterWidth;
+  }
+  textAlign(CENTER, CENTER);
+  textStyle(NORMAL);
+  pop();
+
+  hitboxes.push({
+    x: bannerX - 205,
+    y: bannerY - 45,
+    w: 410,
+    h: 90,
+    action: "celebrate"
+  });
+
+  noStroke();
+  fill(palette.secondaryText);
+  textSize(12);
+  textStyle(BOLD);
+  text("CLICK TO CELEBRATE AGAIN", bannerX, 252);
   textStyle(NORMAL);
 
   fill(palette.accent);
   textSize(40);
   textStyle(BOLD);
-  text(allSectionsComplete ? "Level Complete!" : "Section Complete!", 640, 270);
+  text(allSectionsComplete ? "Level Complete!" : "Section Complete!", 640, 308);
   textStyle(NORMAL);
 
   fill(palette.text);
@@ -2293,7 +2402,7 @@ function drawCompleteScreen() {
       : "Section " + sectionNumber + " of " + group.sections.length +
         " is complete. Keep the momentum going!",
     640,
-    317
+    348
   );
 
   textSize(16);
@@ -2301,13 +2410,13 @@ function drawCompleteScreen() {
     "Sections complete: " +
     completedSections.filter(Boolean).length + " / " + group.sections.length,
     640,
-    363
+    385
   );
 
   // Show completion for every section in this level.
   drawProgressBar(
     390,
-    388,
+    408,
     500,
     22,
     group.sections.length,
@@ -2569,6 +2678,10 @@ function handleAction(action, data) {
 
     case "answerKey":
       answerKey(data);
+      break;
+
+    case "celebrate":
+      startCompletionCelebration();
       break;
 
     case "toggleShift":
