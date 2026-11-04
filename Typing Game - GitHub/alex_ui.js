@@ -32,10 +32,91 @@ const CANVAS_W = 1280;
 const CANVAS_H = 670;
 const APPEARANCE_STORAGE_KEY = "typingGameAppearance";
 const COLOR_THEMES = {
-  classic: { label: "Classic", hue: 0, preview: "#83A6D7" },
-  ocean: { label: "Ocean", hue: 155, preview: "#28A9A1" },
-  sunset: { label: "Sunset", hue: 320, preview: "#E47B68" },
-  lavender: { label: "Lavender", hue: 245, preview: "#9B83CF" }
+  classic: {
+    label: "Calm Blue",
+    page: "#EAF1F8",
+    panel: "#F5F8FC",
+    card: "#FFFFFF",
+    border: "#C3D0DF",
+    progressTrack: "#DCE5EF",
+    text: "#17324D",
+    secondaryText: "#40566D",
+    accent: "#0057B8",
+    contrastAccent: "#69B8FF",
+    contrastPage: "#211A2B",
+    contrastPanel: "#30263D",
+    contrastCard: "#3D3150",
+    contrastBorder: "#D8C7EE",
+    contrastText: "#FFF9FF",
+    contrastSecondaryText: "#EEE3F5",
+    contrastHeaderStart: "#2A2038",
+    contrastHeaderEnd: "#463653",
+    completed: "#247A27",
+    preview: "#DCE9F6"
+  },
+  ocean: {
+    label: "Soft Green",
+    page: "#EAF2EC",
+    panel: "#F4F8F5",
+    card: "#FFFFFF",
+    border: "#C8D8CC",
+    progressTrack: "#DCE9DF",
+    text: "#1D3829",
+    secondaryText: "#45594C",
+    accent: "#176B3A",
+    contrastAccent: "#62DBA3",
+    contrastPage: "#10271F",
+    contrastPanel: "#19382C",
+    contrastCard: "#214636",
+    contrastBorder: "#B8DFC8",
+    contrastText: "#F3FFF7",
+    contrastSecondaryText: "#DCEFE3",
+    contrastHeaderStart: "#163126",
+    contrastHeaderEnd: "#28513C",
+    completed: "#247A27",
+    preview: "#DCEADF"
+  },
+  sunset: {
+    label: "Warm Sand",
+    page: "#F4EDE3",
+    panel: "#FAF7F1",
+    card: "#FFFFFF",
+    border: "#DDD0BF",
+    progressTrack: "#E9DFD2",
+    text: "#44382B",
+    secondaryText: "#665746",
+    accent: "#8E3B24",
+    contrastAccent: "#FFC477",
+    contrastPage: "#302018",
+    contrastPanel: "#482F22",
+    contrastCard: "#573B2C",
+    contrastBorder: "#F0CCAD",
+    contrastText: "#FFF8F0",
+    contrastSecondaryText: "#F2E0D0",
+    contrastHeaderStart: "#3C281D",
+    contrastHeaderEnd: "#624331",
+    completed: "#247A27",
+    preview: "#F0E2D0"
+  }
+};
+const HIGH_CONTRAST_PALETTE = {
+  page: "#211A2B",
+  panel: "#30263D",
+  card: "#3D3150",
+  border: "#D8C7EE",
+  progressTrack: "#51445F",
+  text: "#FFF9FF",
+  secondaryText: "#EEE3F5",
+  accent: "#4DE1FF",
+  completed: "#FFD166",
+  error: "#FF8A80",
+  button: "#F2F6FC",
+  buttonText: "#142238",
+  buttonBorder: "#BFD1E5",
+  selectedButton: "#4DE1FF",
+  headerStart: "#2A2038",
+  headerEnd: "#463653",
+  preview: "#142238"
 };
 
 // These variables are the app's shared state. p5.js calls draw() repeatedly,
@@ -52,12 +133,12 @@ let selectedLesson = "keys1";
 let selectedGroup = 0;
 let selectedSection = 0;
 
-// currentWords keeps word/paragraph boundaries for display. currentSequence
-// flattens those words to individual characters (including spaces/newlines),
-// and currentStep is the index of the next character the learner must type.
+// Word-based lessons and tests use currentWords for display; key drills put
+// their key sequence directly in currentSequence. currentStep is the next key.
 let currentSequence = [];
 let currentStep = 0;
 let currentWords = [];
+let fallingKeyStartTime = 0;
 // Remember the last lesson prompt for each section so a restart changes it.
 let lastLessonPrompts = {};
 
@@ -95,36 +176,51 @@ let hitboxes = [];
 // 2. LESSON DATA
 // --------------------------------------------------
 
-// Data structure: lesson ID -> lesson -> groups (levels) -> sections -> words.
-// The arrays determine the order shown and used for progression. A section
-// is stored as words so lesson view can show words while practice can flatten it.
+/** Build three key-only practice lines, each repeating every key three times. */
+function createKeyPracticeSections(keys) {
+  const letterKeys = keys.filter(key => key !== " ");
+  const includesSpace = keys.includes(" ");
+  const sections = [];
+
+  for (let sectionIndex = 0; sectionIndex < 3; sectionIndex++) {
+    const orderedKeys = sectionIndex === 0
+      ? letterKeys
+      : sectionIndex === 1
+        ? [...letterKeys.slice(1), letterKeys[0]]
+        : [...letterKeys].reverse();
+    const sequence = [];
+
+    for (let repetition = 0; repetition < 3; repetition++) {
+      sequence.push(...orderedKeys);
+      if (includesSpace) sequence.push(" ");
+    }
+
+    sections.push(sequence);
+  }
+
+  return sections;
+}
+
+// Word lessons store sections as words; key lessons store the exact key
+// sequence to practice. The shared group structure keeps progress tracking alike.
 const lessons = {
   keys1: {
     name: "Learn the Keys 1",
     groups: [
       {
         title: "Level 1: J, K, L, and Space",
-        sections: [
-          ["Jill", "likes", "jam."],
-          ["Jake", "likes", "jelly."],
-          ["Look", "at", "the", "lake."]
-        ]
+        keys: ["j", "k", "l", " "],
+        sections: createKeyPracticeSections(["j", "k", "l", " "])
       },
       {
         title: "Level 2: A, S, and D",
-        sections: [
-          ["A", "sad", "dad."],
-          ["Add", "a", "dash!"],
-          ["Dad", "adds", "salad."]
-        ]
+        keys: ["a", "s", "d"],
+        sections: createKeyPracticeSections(["a", "s", "d"])
       },
       {
         title: "Level 3: W, O, and P",
-        sections: [
-          ["Wow!", "pop", "and", "paw."],
-          ["A", "paw", "puts", "on", "a", "show."],
-          ["Plow", "slowly", "past", "the", "pond."]
-        ]
+        keys: ["w", "o", "p"],
+        sections: createKeyPracticeSections(["w", "o", "p"])
       }
     ]
   },
@@ -134,27 +230,18 @@ const lessons = {
     groups: [
       {
         title: "Level 1: F, G, and H",
-        sections: [
-          ["Five", "fish", "fly", "high."],
-          ["A", "flag", "falls", "flat."],
-          ["Fish", "fight", "for", "food."]
-        ]
+        keys: ["f", "g", "h"],
+        sections: createKeyPracticeSections(["f", "g", "h"])
       },
       {
         title: "Level 2: E, R, and T",
-        sections: [
-          ["The", "tree", "is", "tall."],
-          ["Green", "leaves", "turn", "red."],
-          ["Three", "birds", "return", "at", "dawn."]
-        ]
+        keys: ["e", "r", "t"],
+        sections: createKeyPracticeSections(["e", "r", "t"])
       },
       {
         title: "Level 3: U, I, and O",
-        sections: [
-          ["Quiet", "music", "fills", "the", "room."],
-          ["I", "found", "a", "bright", "coin."],
-          ["You", "can", "use", "it", "outside."]
-        ]
+        keys: ["u", "i", "o"],
+        sections: createKeyPracticeSections(["u", "i", "o"])
       }
     ]
   },
@@ -189,6 +276,17 @@ const lessons = {
     ]
   }
 };
+
+/** Whether the selected level is one of the key-only courses. */
+function isKeyDrillLesson() {
+  return !testMode &&
+    Array.isArray(lessons[selectedLesson].groups[selectedGroup].keys);
+}
+
+/** Whether the selected exercise is one of the key-only lessons. */
+function isFallingKeysLesson() {
+  return isKeyDrillLesson();
+}
 
 // Each test has two paragraphs so the learner also practices pressing ENTER.
 // The passages are original and cover a range of everyday typing vocabulary.
@@ -414,7 +512,7 @@ function loadAppearanceSettings() {
   }
 }
 
-/** Save display preferences and apply them to the typing-game canvas. */
+/** Save display preferences in this browser. */
 function saveAppearanceSettings() {
   try {
     localStorage.setItem(
@@ -427,26 +525,26 @@ function saveAppearanceSettings() {
   } catch (error) {
     console.error("Unable to save typing-game appearance settings.", error);
   }
-
-  applyAppearanceSettings();
 }
 
-/** Apply the selected color palette and optional higher contrast to the canvas. */
-function applyAppearanceSettings() {
-  const canvas = document.querySelector("canvas");
-  if (!canvas) return;
-
-  const filters = [];
-  if (highContrastEnabled) {
-    filters.push("contrast(1.4)");
-  }
-
-  const hue = COLOR_THEMES[selectedColorTheme].hue;
-  if (hue !== 0) {
-    filters.push("hue-rotate(" + hue + "deg)", "saturate(1.15)");
-  }
-
-  canvas.style.filter = filters.length > 0 ? filters.join(" ") : "none";
+/** Return the selected palette, or the dedicated accessible high-contrast palette. */
+function getAppearancePalette() {
+  const theme = COLOR_THEMES[selectedColorTheme];
+  return highContrastEnabled
+    ? {
+      ...HIGH_CONTRAST_PALETTE,
+      page: theme.contrastPage,
+      panel: theme.contrastPanel,
+      card: theme.contrastCard,
+      border: theme.contrastBorder,
+      text: theme.contrastText,
+      secondaryText: theme.contrastSecondaryText,
+      accent: theme.contrastAccent,
+      selectedButton: theme.contrastAccent,
+      headerStart: theme.contrastHeaderStart,
+      headerEnd: theme.contrastHeaderEnd
+    }
+    : theme;
 }
 
 // --------------------------------------------------
@@ -458,7 +556,6 @@ function setup() {
   loadCompletedLevels();
   loadAppearanceSettings();
   createCanvas(CANVAS_W, CANVAS_H);
-  applyAppearanceSettings();
   // Set a consistent baseline for all later text and rectangle drawing.
   textFont("Trebuchet MS");
   textAlign(CENTER, CENTER);
@@ -475,7 +572,9 @@ function draw() {
   // clicks always match the controls currently visible on the active screen.
   hitboxes = [];
 
-  background("#D0D0D0");
+  const palette = getAppearancePalette();
+  document.body.style.backgroundColor = palette.page;
+  background(palette.page);
 
   if (currentScreen === "lessons") {
     drawLessonsScreen();
@@ -536,9 +635,20 @@ function drawButton(
   // x/y set the top-left corner; w/h set the size in canvas pixels.
   // Use a default when an option is absent; each screen can override only
   // the styles it needs rather than repeating every visual setting.
-  const bg = options.bg || "#FFFFFF";
-  const fg = options.fg || "#111111";
-  const border = options.border || "#555555";
+  const palette = getAppearancePalette();
+  const bg = highContrastEnabled
+    ? options.bg === "#6688E8" || options.bg === palette.accent
+      ? palette.selectedButton
+      : options.bg === "#F0F34D"
+        ? palette.completed
+        : palette.button
+    : options.bg || "#FFFFFF";
+  const fg = highContrastEnabled
+    ? palette.buttonText
+    : options.fg || "#111111";
+  const border = highContrastEnabled
+    ? palette.buttonBorder
+    : options.border || "#555555";
   const size = options.size || 20;
   const radius = options.radius || 12;
 
@@ -571,17 +681,19 @@ function drawButton(
 
 /** Draw the shared navigation bar and the page title. */
 function drawHeader(title) {
+  const palette = getAppearancePalette();
+
   // Draw the background first so the controls and title sit on top of it.
   drawGradient(
     20, 12,
     1240, 72,
-    "#D4E2F5",
-    "#83A6D7"
+    highContrastEnabled ? palette.headerStart : "#D4E2F5",
+    highContrastEnabled ? palette.headerEnd : "#83A6D7"
   );
 
   // Outline the gradient bar.
   noFill();
-  stroke("#222222");
+  stroke(highContrastEnabled ? palette.border : "#222222");
   strokeWeight(2);
   rect(20, 12, 1240, 72);
 
@@ -592,7 +704,7 @@ function drawHeader(title) {
     "lessons",
     {
       bg: currentScreen === "lessons"
-        ? "#F0A18F"
+      ? highContrastEnabled ? palette.accent : "#F0A18F"
         : "#626262",
       fg: currentScreen === "lessons"
         ? "#111111"
@@ -606,7 +718,9 @@ function drawHeader(title) {
     "TEST",
     "test",
     {
-      bg: testMode ? "#F0A18F" : "#626262",
+    bg: testMode
+      ? highContrastEnabled ? palette.accent : "#F0A18F"
+      : "#626262",
       fg: "#FFFFFF",
       size: 17
     }
@@ -640,7 +754,7 @@ function drawHeader(title) {
 
   // Center: show the current screen's title.
   noStroke();
-  fill("#111111");
+  fill(palette.text);
   textSize(30);
   textStyle(BOLD);
   text(title, 650, 48);
@@ -662,25 +776,45 @@ function drawHeader(title) {
 
 /** Let learners customize contrast and the typing game's color palette. */
 function drawAppearanceScreen() {
+  const palette = getAppearancePalette();
+
   drawHeader("Appearance");
   drawWorkspace();
 
   noStroke();
-  fill("#222222");
+  fill(palette.text);
   textSize(20);
   text("Choose a color theme", 640, 155);
 
   const themeIDs = Object.keys(COLOR_THEMES);
+  const themeWidth = 250;
+  const themeGap = 35;
+  const themeStartX =
+    (CANVAS_W - themeIDs.length * themeWidth -
+      (themeIDs.length - 1) * themeGap) / 2;
   for (let i = 0; i < themeIDs.length; i++) {
     const themeID = themeIDs[i];
     const theme = COLOR_THEMES[themeID];
-    const x = 75 + i * 285;
+    const x = themeStartX + i * (themeWidth + themeGap);
     const selected = selectedColorTheme === themeID;
 
-    stroke(selected ? "#222222" : "#888888");
+    const borderColor = highContrastEnabled
+      ? selected ? palette.accent : palette.border
+      : selected ? "#222222" : "#888888";
+    stroke(borderColor);
     strokeWeight(selected ? 3 : 1);
-    fill(theme.preview);
+    fill(
+      highContrastEnabled
+        ? theme.contrastCard
+        : theme.preview
+    );
     rect(x, 195, 250, 100, 14);
+    noStroke();
+    fill(highContrastEnabled ? theme.contrastAccent : theme.accent);
+    textSize(44);
+    textStyle(BOLD);
+    text("Aa", x + 125, 245);
+    textStyle(NORMAL);
 
     drawButton(
       x,
@@ -691,7 +825,9 @@ function drawAppearanceScreen() {
       "setColorTheme",
       {
         data: themeID,
-        bg: selected ? "#D5E4F7" : "#FFFFFF",
+        bg: selected
+          ? highContrastEnabled ? palette.selectedButton : "#D5E4F7"
+          : "#FFFFFF",
         fg: "#111111",
         size: 19
       }
@@ -706,22 +842,35 @@ function drawAppearanceScreen() {
     "High contrast: " + (highContrastEnabled ? "On" : "Off"),
     "toggleHighContrast",
     {
-      bg: highContrastEnabled ? "#222222" : "#FFFFFF",
+    bg: highContrastEnabled ? palette.accent : "#FFFFFF",
       fg: highContrastEnabled ? "#FFFFFF" : "#111111",
       size: 22
     }
   );
 
   noStroke();
-  fill("#444444");
+  fill(palette.secondaryText);
   textSize(16);
-  text("Your appearance choices are saved in this browser.", 640, 545);
+  text(
+    "High contrast keeps your theme accent, with amber typed text and coral errors.",
+    640,
+    525
+  );
+  textSize(14);
+  text("Your appearance choices are saved in this browser.", 640, 555);
 }
 
 /** Draw the shared background panel used by lesson, practice, and result views. */
 function drawWorkspace() {
-  noStroke();
-  fill("#CECECE");
+  const palette = getAppearancePalette();
+
+  fill(palette.panel);
+  if (highContrastEnabled) {
+    stroke(palette.border);
+    strokeWeight(1.5);
+  } else {
+    noStroke();
+  }
 
   rect(25, 96, 1230, 550, 8);
 }
@@ -730,37 +879,33 @@ function drawWorkspace() {
  * Draw either a count-based progress bar or one whose segment states are given
  * explicitly as booleans.
  */
-function drawProgressBar(x, y, w, h, total, completed) {
+function drawProgressBar(
+  x,
+  y,
+  w,
+  h,
+  total,
+  completed,
+  completeColor = getAppearancePalette().completed
+) {
   // There is no useful segment width when the requested count is zero.
   if (total <= 0) return;
 
-  const gap = 3;
-  // Divide the remaining width equally after reserving gaps between segments.
-  const segmentWidth = (w - gap * (total - 1)) / total;
+  const palette = getAppearancePalette();
+  const completedUnits = Array.isArray(completed)
+    ? completed.filter(Boolean).length
+    : completed;
+  const progress = Math.max(0, Math.min(1, completedUnits / total));
+  const radius = h / 2;
+  const filledWidth = w * progress;
 
-  // Draw one rectangle for each unit of progress.
-  for (let i = 0; i < total; i++) {
-    // Some callers pass a boolean array (individual section states); others
-    // pass a count (the first N units are complete).
-    const isComplete = Array.isArray(completed)
-      ? completed[i]
-      : i < completed;
+  noStroke();
+  fill(palette.progressTrack);
+  rect(x, y, w, h, radius);
 
-    if (isComplete) {
-      fill("#75E849");
-    } else {
-      fill("#F3F3F3");
-    }
-
-    stroke("#777777");
-    strokeWeight(1);
-
-    rect(
-      x + i * (segmentWidth + gap),
-      y,
-      segmentWidth,
-      h
-    );
+  if (filledWidth > 0) {
+    fill(completeColor);
+    rect(x, y, filledWidth, h, Math.min(radius, filledWidth / 2));
   }
 }
 
@@ -777,6 +922,8 @@ function displayKey(key) {
 
 /** Render lesson choices, each level's section progress, and its start control. */
 function drawLessonsScreen() {
+  const palette = getAppearancePalette();
+
   // Add the shared page layout, then show lesson choices and level cards.
   drawHeader("Typing Lessons");
   drawWorkspace();
@@ -820,17 +967,17 @@ function drawLessonsScreen() {
   drawGradient(
     475, 120,
     735, 495,
-    "#D9E5F7",
-    "#8DADD9"
+    palette.panel,
+    palette.page
   );
 
-  stroke("#777777");
+  stroke(palette.border);
   strokeWeight(1.5);
   noFill();
   rect(475, 120, 735, 495, 55);
 
   noStroke();
-  fill("#111111");
+  fill(palette.text);
   textAlign(LEFT, CENTER);
   textSize(27);
   textStyle(BOLD);
@@ -850,14 +997,14 @@ function drawLessonsScreen() {
     const cardH = 113;
 
     // Each card is positioned using the group's index in the list.
-    fill("#FFFFFF");
-    stroke("#707070");
+    fill(palette.card);
+    stroke(palette.border);
     strokeWeight(1.5);
     rect(cardX, cardY, cardW, cardH, 15);
 
     // Display a human-friendly number; array indexes start at zero.
     noStroke();
-    fill("#111111");
+    fill(palette.text);
     textSize(34);
     textStyle(BOLD);
     text(i + 1, cardX + 40, cardY + 35);
@@ -904,7 +1051,7 @@ function drawLessonsScreen() {
     );
 
     noStroke();
-    fill("#444444");
+    fill(palette.secondaryText);
     textSize(13);
     text(
       completedLevels[selectedLesson][i].filter(Boolean).length +
@@ -915,7 +1062,7 @@ function drawLessonsScreen() {
   }
 
   noStroke();
-  fill("#333333");
+  fill(palette.secondaryText);
   textSize(14);
   text(
     "Progress saves automatically in this browser.",
@@ -930,6 +1077,8 @@ function drawLessonsScreen() {
 
 /** Show the selected section's introduction and controls before practice. */
 function drawVideoScreen() {
+  const palette = getAppearancePalette();
+
   // The selection indexes identify which title and section introduction to show.
   const lesson = lessons[selectedLesson];
   const group = lesson.groups[selectedGroup];
@@ -938,14 +1087,14 @@ function drawVideoScreen() {
   drawWorkspace();
 
   // Main white panel stands in for a video player.
-  fill("#F7F7F7");
-  stroke("#FFFFFF");
+  fill(palette.card);
+  stroke(palette.border);
   strokeWeight(8);
   rect(205, 145, 870, 405);
 
   // This text changes when the play button is clicked.
   noStroke();
-  fill("#333333");
+  fill(palette.text);
   textSize(34);
   textStyle(BOLD);
   text(
@@ -955,7 +1104,7 @@ function drawVideoScreen() {
   );
   textStyle(NORMAL);
 
-  fill("#707070");
+  fill(palette.secondaryText);
   textSize(19);
   text(
     "Get ready to type this short section.",
@@ -981,7 +1130,7 @@ function drawVideoScreen() {
 
   // Draw the play icon.
   fill("#FFFFFF");
-  stroke("#222222");
+  stroke(getAppearancePalette().border);
   strokeWeight(5);
   ellipse(640, 405, 88, 88);
 
@@ -1014,7 +1163,7 @@ function drawVideoScreen() {
   );
 
   noStroke();
-  fill("#333333");
+  fill(palette.secondaryText);
   textSize(14);
   text(
     "Skip the introduction and start this section.",
@@ -1040,7 +1189,7 @@ function startGroup(groupIndex) {
 
   testMode = false;
   videoPlaying = false;
-  currentScreen = "video";
+  currentScreen = isKeyDrillLesson() ? "exercise" : "video";
 }
 
 /**
@@ -1049,18 +1198,25 @@ function startGroup(groupIndex) {
  */
 function loadLessonSection(sectionIndex) {
   selectedSection = sectionIndex;
-  // Build a shuffled prompt from this level's vocabulary. The section index
-  // still controls progress, while the prompt changes whenever it is loaded.
-  currentWords = createRandomizedLessonPrompt(
-    selectedLesson,
-    selectedGroup,
-    sectionIndex
-  );
-  // Convert the new word order to the sequence compared by both input methods.
-  currentSequence = buildTypingSequence(currentWords);
+  const group = lessons[selectedLesson].groups[selectedGroup];
+  if (Array.isArray(group.keys)) {
+    currentWords = [];
+    currentSequence = [...group.sections[sectionIndex]];
+  } else {
+    // Build a shuffled prompt from this level's vocabulary. The section index
+    // still controls progress, while the prompt changes whenever it is loaded.
+    currentWords = createRandomizedLessonPrompt(
+      selectedLesson,
+      selectedGroup,
+      sectionIndex
+    );
+    // Convert the new word order to the sequence compared by both input methods.
+    currentSequence = buildTypingSequence(currentWords);
+  }
 
   // A new section starts at the first character with clean feedback/statistics.
   currentStep = 0;
+  fallingKeyStartTime = millis();
   feedback = "";
   feedbackType = "";
   feedbackUntil = 0;
@@ -1102,29 +1258,31 @@ function skipVideo() {
 
 /** Draw one on-screen key, highlighting the expected key and registering input. */
 function drawVirtualKey(x, y, w, h, label, active) {
+  const palette = getAppearancePalette();
+
   // The expected key gets feedback coloring; inactive keys retain a neutral style.
   if (active && feedbackType === "bad") {
-    fill("#F2A5A5");
-    stroke("#C33A3A");
+    fill(highContrastEnabled ? palette.error : "#F2A5A5");
+    stroke(highContrastEnabled ? palette.error : "#C33A3A");
     strokeWeight(2.5);
   } else if (active && feedbackType === "word") {
-    fill("#A8E5A1");
-    stroke("#52A04D");
+    fill(highContrastEnabled ? palette.completed : "#A8E5A1");
+    stroke(highContrastEnabled ? palette.completed : "#52A04D");
     strokeWeight(2.5);
   } else if (active) {
-    fill("#F3DD4A");
-    stroke("#C8AA1A");
+    fill(highContrastEnabled ? palette.accent : "#F3DD4A");
+    stroke(highContrastEnabled ? palette.accent : "#C8AA1A");
     strokeWeight(2.5);
   } else {
-    fill("#FFFFFF");
-    stroke("#BDBDBD");
+    fill(highContrastEnabled ? palette.card : "#FFFFFF");
+    stroke(highContrastEnabled ? palette.border : "#BDBDBD");
     strokeWeight(1.5);
   }
 
   rect(x, y, w, h, 6);
 
   noStroke();
-  fill("#111111");
+  fill(highContrastEnabled ? palette.text : "#111111");
 
   textSize(18);
   textStyle(active ? BOLD : NORMAL);
@@ -1160,6 +1318,7 @@ function getVirtualKeyValue(label) {
 function drawVirtualKeyboard() {
   // Tests need more vertical room for the passage, so move their keyboard down.
   const target = currentSequence[currentStep];
+  const palette = getAppearancePalette();
   const yOffset = testMode ? 55 : 0;
   // Show the Shift key as needed for uppercase letters and shifted punctuation.
   const needsShift = (
@@ -1235,10 +1394,10 @@ function drawVirtualKeyboard() {
     "toggleShift",
     {
       bg: virtualShift || (needsShift && !virtualShift)
-        ? "#C9D9FA"
+        ? highContrastEnabled ? palette.accent : "#C9D9FA"
         : "#FFFFFF",
       border: virtualShift || (needsShift && !virtualShift)
-        ? "#6688E8"
+        ? highContrastEnabled ? palette.accent : "#6688E8"
         : "#BDBDBD",
       fg: "#222222",
       size: 15,
@@ -1283,6 +1442,7 @@ function drawVirtualKeyboard() {
  * whether it is already typed, currently expected, or still upcoming.
  */
 function drawTestPassage() {
+  const palette = getAppearancePalette();
   const left = 145;
   const top = 165;
   const maxWidth = 990;
@@ -1349,17 +1509,17 @@ function drawTestPassage() {
         // The colors distinguish completed input, the current target, and
         // future text without changing the source passage.
         if (item.index < currentStep) {
-          fill("#247A27");
+          fill(palette.completed);
         } else if (item.index === currentStep) {
-          fill("#245BC5");
+          fill(palette.accent);
         } else {
-          fill("#333333");
+          fill(palette.text);
         }
 
         text(item.character, x, y);
 
         if (item.index === currentStep) {
-          stroke("#245BC5");
+          stroke(palette.accent);
           strokeWeight(2.5);
           line(x, y + 15, x + characterWidth, y + 15);
           noStroke();
@@ -1382,6 +1542,7 @@ function drawTestPassage() {
 
 /** Center the active lesson word and mark typed, next, and remaining letters. */
 function drawCurrentWord() {
+  const palette = getAppearancePalette();
   // Count spaces already typed to determine which word is currently active.
   const wordIndex = currentSequence
     .slice(0, currentStep)
@@ -1413,11 +1574,11 @@ function drawCurrentWord() {
     // Mark the prefix already entered, underline the next letter, and leave
     // the remainder dark to make the learner's position obvious.
     if (i < typedCharacters) {
-      fill("#247A27");
+      fill(palette.completed);
     } else if (i === typedCharacters) {
-      fill("#6688E8");
+      fill(palette.accent);
     } else {
-      fill("#111111");
+      fill(palette.text);
     }
 
     text(
@@ -1427,7 +1588,7 @@ function drawCurrentWord() {
     );
 
     if (i === typedCharacters) {
-      stroke("#6688E8");
+      stroke(palette.accent);
       strokeWeight(3);
       line(x, 232, x + characterWidth, 232);
       noStroke();
@@ -1439,12 +1600,126 @@ function drawCurrentWord() {
   textStyle(NORMAL);
 }
 
+/** Draw a piano-style playfield with one falling tile and tappable piano keys. */
+function drawFallingKey() {
+  const palette = getAppearancePalette();
+  const group = lessons[selectedLesson].groups[selectedGroup];
+  const keys = group.keys;
+  const laneGap = keys.length === 4 ? 12 : 18;
+  const laneWidth = keys.length === 4 ? 174 : 220;
+  const totalWidth = keys.length * laneWidth + (keys.length - 1) * laneGap;
+  const left = (CANVAS_W - totalWidth) / 2;
+  const groundY = 405;
+  const keyButtonY = 423;
+  const keyButtonHeight = 48;
+  const tileWidth = Math.min(112, laneWidth * 0.64);
+  const tileHeight = 58;
+  const startY = 163 + tileHeight / 2;
+  const landedY = groundY - tileHeight / 2 - 3;
+  const elapsed = Math.max(0, millis() - fallingKeyStartTime);
+  const fallProgress = Math.min(1, elapsed / 1350);
+  const easedProgress = 1 - Math.pow(1 - fallProgress, 3);
+  const keyY = startY + (landedY - startY) * easedProgress;
+  const targetKey = currentSequence[currentStep];
+  const laneIndex = keys.indexOf(targetKey);
+  const tileColor = COLOR_THEMES[selectedColorTheme].contrastAccent;
+  const laneTint = color(tileColor);
+  laneTint.setAlpha(highContrastEnabled ? 24 : 18);
+
+  for (let i = 0; i < keys.length; i++) {
+    const laneX = left + i * (laneWidth + laneGap);
+    noStroke();
+    fill(laneTint);
+    rect(laneX, 164, laneWidth, groundY - 164);
+
+    if (i > 0) {
+      stroke(palette.border);
+      strokeWeight(1.5);
+      line(laneX - laneGap / 2, 164, laneX - laneGap / 2, groundY - 2);
+    }
+
+    drawButton(
+      laneX + 8,
+      keyButtonY,
+      laneWidth - 16,
+      keyButtonHeight,
+      keys[i] === " " ? "SPACE" : keys[i].toUpperCase(),
+      "answerKey",
+      {
+        data: keys[i],
+        bg: keys[i] === targetKey
+          ? highContrastEnabled ? palette.accent : tileColor
+          : palette.card,
+        fg: keys[i] === targetKey ? "#17324D" : palette.text,
+        border: highContrastEnabled ? palette.border : "#7890A7",
+        size: keys[i] === " " ? 17 : 23,
+        radius: 9
+      }
+    );
+  }
+
+  stroke(tileColor);
+  strokeWeight(4);
+  line(left - 10, groundY, left + totalWidth + 10, groundY);
+
+  fill(palette.secondaryText);
+  textSize(16);
+  textStyle(BOLD);
+  text(
+    "SECTION " + (selectedSection + 1) + " OF " +
+      group.sections.length + "    ·    TYPE OR TAP THE FALLING KEY",
+    640,
+    134
+  );
+  textStyle(NORMAL);
+
+  const targetX = left + laneIndex * (laneWidth + laneGap) +
+    laneWidth / 2;
+  const landed = fallProgress >= 1;
+  noStroke();
+  fill(0, 0, 0, landed ? 45 : 20);
+  ellipse(
+    targetX,
+    groundY + 4,
+    tileWidth * (landed ? 0.95 : 0.65),
+    12
+  );
+  fill(highContrastEnabled ? palette.accent : tileColor);
+  noStroke();
+  rect(
+    targetX - tileWidth / 2,
+    keyY - tileHeight / 2 + 5,
+    tileWidth,
+    tileHeight,
+    13
+  );
+  fill(tileColor);
+  stroke(highContrastEnabled ? palette.border : "#E8F4FF");
+  strokeWeight(2);
+  rect(
+    targetX - tileWidth / 2,
+    keyY - tileHeight / 2,
+    tileWidth,
+    tileHeight,
+    13
+  );
+
+  noStroke();
+  fill("#17324D");
+  textSize(targetKey === " " ? 17 : 30);
+  textStyle(BOLD);
+  text(targetKey === " " ? "SPACE" : targetKey.toUpperCase(), targetX, keyY);
+  textStyle(NORMAL);
+}
+
 // --------------------------------------------------
 // 10. TYPING EXERCISE SCREEN
 // --------------------------------------------------
 
 /** Render practice/test prompts, keyboard, feedback, progress, and navigation. */
 function drawExerciseScreen() {
+  const palette = getAppearancePalette();
+  const pianoMode = isKeyDrillLesson();
   // Expire temporary feedback by comparing p5's elapsed time with its deadline.
   if (feedbackUntil > 0 && millis() >= feedbackUntil) {
     feedback = "";
@@ -1453,7 +1728,11 @@ function drawExerciseScreen() {
   }
 
   drawHeader(
-    testMode ? "Typing Test" : "Typing Practice"
+    testMode
+      ? "Typing Test"
+      : pianoMode
+        ? "Piano Keys"
+        : "Typing Practice"
   );
 
   drawWorkspace();
@@ -1468,50 +1747,58 @@ function drawExerciseScreen() {
   const target = currentSequence[currentStep];
   const completedSectionCount = completedLevels[selectedLesson][selectedGroup]
     .filter(Boolean).length;
-
-  // Main prompt area. The test card is taller because it contains a passage.
-  fill("#FFFFFF");
-  stroke(
-    feedbackType === "bad" && millis() < feedbackUntil
+  const promptBorder = highContrastEnabled
+    ? feedbackType === "bad" && millis() < feedbackUntil
+      ? palette.error
+      : palette.text
+    : feedbackType === "bad" && millis() < feedbackUntil
       ? "#D94F4F"
       : feedbackType === "word" && millis() < feedbackUntil
         ? "#58A65C"
-        : "#222222"
-  );
-  strokeWeight(feedbackType === "bad" ? 3 : 1.5);
-  // Choose a card size: the test needs room for the full passage.
-  // Tests show the passage; lessons show only the word currently being typed.
-  if (testMode) {
-    rect(105, 110, 1070, 225, 24);
-  } else {
-    rect(190, 115, 900, 145, 38);
-  }
+        : "#222222";
 
-  noStroke();
-  fill("#666666");
-  textSize(19);
-  text(
-    testMode
-      ? target === "\n"
+  if (testMode) {
+    fill(palette.card);
+    stroke(promptBorder);
+    strokeWeight(feedbackType === "bad" ? 3 : 1.5);
+    rect(105, 110, 1070, 225, 24);
+
+    noStroke();
+    fill(palette.secondaryText);
+    textSize(19);
+    text(
+      target === "\n"
         ? "End of paragraph — press ENTER to continue"
         : target === " "
           ? "Press SPACE between words"
-          : "Type the passage exactly as shown"
-      : target === " "
+          : "Type the passage exactly as shown",
+      640,
+      128
+    );
+    drawTestPassage();
+  } else if (pianoMode) {
+    drawFallingKey();
+  } else {
+    fill(palette.card);
+    stroke(promptBorder);
+    strokeWeight(feedbackType === "bad" ? 3 : 1.5);
+    rect(190, 115, 900, 145, 38);
+
+    noStroke();
+    fill(palette.secondaryText);
+    textSize(19);
+    text(
+      target === " "
         ? "Press SPACE between words:"
         : "Section " + (selectedSection + 1) + " of " +
           lessons[selectedLesson].groups[selectedGroup].sections.length +
           "  ·  Type the words:",
-    640,
-    testMode ? 128 : 151
-  );
-
-  if (testMode) {
-    drawTestPassage();
-  } else {
+      640,
+      151
+    );
     drawCurrentWord();
     noStroke();
-    fill("#737B89");
+    fill(palette.secondaryText);
     textSize(13);
     text(
       "Word order changes each time · Match case and punctuation",
@@ -1521,30 +1808,32 @@ function drawExerciseScreen() {
   }
 
   // This label reminds learners whether capital letters must match exactly.
-  fill(testMode ? "#F0F4FF" : "#F4F7FB");
-  stroke(testMode ? "#8CA8E5" : "#AAB6C8");
-  strokeWeight(1);
-  rect(962, 124, 105, 27, 13);
-  noStroke();
-  fill("#40557A");
-  textSize(11);
-  textStyle(BOLD);
-  text(testMode ? "EXACT MATCH" : "CASE MATTERS", 1014, 138);
-  textStyle(NORMAL);
+  if (!pianoMode) {
+    fill(palette.panel);
+    stroke(palette.secondaryText);
+    strokeWeight(1);
+    rect(962, 124, 105, 27, 13);
+    noStroke();
+    fill(palette.text);
+    textSize(11);
+    textStyle(BOLD);
+    text(testMode ? "EXACT MATCH" : "CASE MATTERS", 1014, 138);
+    textStyle(NORMAL);
+  }
 
   // Draw the virtual keys and register their clickable areas.
-  drawVirtualKeyboard();
+  if (!pianoMode) drawVirtualKeyboard();
 
   // Feedback has a slight horizontal shake on errors; the same offset is used
   // for both its background and text so they stay visually aligned.
   noStroke();
 
   if (feedbackType === "good") {
-    fill("#247A27");
+    fill(palette.completed);
   } else if (feedbackType === "bad") {
-    fill("#A52F2F");
+    fill(highContrastEnabled ? palette.error : "#A52F2F");
   } else {
-    fill("#333333");
+    fill(palette.text);
   }
 
   textSize(17);
@@ -1554,18 +1843,18 @@ function drawExerciseScreen() {
     : 0;
   if (feedback && millis() < feedbackUntil) {
     noStroke();
-    fill(
-      feedbackType === "bad"
+    fill(highContrastEnabled
+      ? palette.panel
+      : feedbackType === "bad"
         ? "#FCE3E3"
         : feedbackType === "word"
           ? "#E5F6E5"
-          : "#EEF3FC"
-    );
+          : "#EEF3FC");
     rect(350 + feedbackOffset, feedbackY - 19, 580, 38, 12);
   }
 
-  if (!testMode && currentScreen === "exercise") {
-    fill("#444444");
+  if (!testMode && !pianoMode && currentScreen === "exercise") {
+    fill(palette.secondaryText);
     textSize(13);
     text(
       "Sections completed: " + completedSectionCount + " / " +
@@ -1578,12 +1867,12 @@ function drawExerciseScreen() {
   noStroke();
   fill(
     feedbackType === "bad"
-      ? "#A52F2F"
+      ? highContrastEnabled ? palette.error : "#A52F2F"
       : feedbackType === "word"
-        ? "#247A27"
+        ? palette.completed
         : feedbackType === "good"
-          ? "#386FBA"
-          : "#333333"
+          ? palette.accent
+          : palette.text
   );
   textSize(17);
   text(feedback, 640 + feedbackOffset, feedbackY);
@@ -1592,16 +1881,15 @@ function drawExerciseScreen() {
   // 40 visual segments so a long passage remains easy to read at this size.
   drawProgressBar(
     testMode ? 360 : 310,
-    testMode ? 572 : 534,
+    testMode ? 566 : 534,
     testMode ? 560 : 660,
     13,
-    testMode ? 40 : currentSequence.length,
-    testMode
-      ? Math.floor((currentStep / currentSequence.length) * 40)
-      : currentStep
+    currentSequence.length,
+    currentStep,
+    palette.completed
   );
 
-  fill("#333333");
+  fill(palette.secondaryText);
   textSize(14);
   if (testMode) {
     // Clamp elapsed time to one second so a freshly started test cannot divide
@@ -1622,7 +1910,7 @@ function drawExerciseScreen() {
       "    |    Accuracy " + accuracy + "%" +
       "    |    Time " + formatElapsedTime(elapsedSeconds),
       640,
-      592
+      585
     );
   } else {
     // Lesson statistics are local to the active section and its containing level.
@@ -1634,10 +1922,12 @@ function drawExerciseScreen() {
       lessons[selectedLesson].groups[selectedGroup].sections.length,
       completedLevels[selectedLesson][selectedGroup]
     );
-    fill("#333333");
+    fill(palette.secondaryText);
     textSize(13);
     text(
-      "Words: " + currentWords.length +
+      (isKeyDrillLesson()
+        ? "Keys: " + currentStep + " / " + currentSequence.length
+        : "Words: " + currentWords.length) +
       "  |  Sections done: " + completedSectionCount + " / " +
       lessons[selectedLesson].groups[selectedGroup].sections.length +
       "  |  Mistakes: " + lessonMistakes +
@@ -1648,8 +1938,9 @@ function drawExerciseScreen() {
   }
 
   // Bottom controls: go back, retry, or leave the current activity.
+  const bottomButtonY = 598;
   drawButton(
-    310, 610,
+    310, bottomButtonY,
     160, 43,
     "Back",
     "back",
@@ -1660,9 +1951,13 @@ function drawExerciseScreen() {
   );
 
   drawButton(
-    500, 610,
+    500, bottomButtonY,
     240, 43,
-    testMode ? "Restart Passage" : "Try This Word Again",
+    testMode
+      ? "Restart Passage"
+      : isKeyDrillLesson()
+        ? "Try This Line Again"
+        : "Try This Word Again",
     "tryAgain",
     {
       bg: "#FFFFFF",
@@ -1671,7 +1966,7 @@ function drawExerciseScreen() {
   );
 
   drawButton(
-    770, 610,
+    770, bottomButtonY,
     200, 43,
     testMode ? "Exit Test" : "Exit Lesson",
     "home",
@@ -1714,12 +2009,16 @@ function answerKey(pressedKey) {
 
   // Inputs from the on-screen keyboard may not be strings, so normalize once.
   const normalizedKey = String(pressedKey);
+  const comparisonKey = isKeyDrillLesson()
+    ? normalizedKey.toLowerCase()
+    : normalizedKey;
   // Shift affects one virtual-key press only, whether the answer was right or wrong.
   virtualShift = false;
 
-  if (normalizedKey === expectedKey) {
+  if (comparisonKey === expectedKey) {
     // Correct input advances exactly one character and updates the streak.
     currentStep++;
+    if (isFallingKeysLesson()) fallingKeyStartTime = millis();
     correctStreak++;
     bestCorrectStreak = Math.max(bestCorrectStreak, correctStreak);
 
@@ -1737,10 +2036,13 @@ function answerKey(pressedKey) {
       // A word is considered finished when the following sequence character is
       // a separator. Newlines also separate paragraphs in the typing test.
       const nextKey = currentSequence[currentStep];
-      const finishedWord = nextKey === " " || nextKey === "\n";
+      const finishedWord = !isKeyDrillLesson() &&
+        (nextKey === " " || nextKey === "\n");
       feedbackType = finishedWord ? "word" : "good";
       feedback = finishedWord
         ? "Word complete! Nice work!"
+        : isKeyDrillLesson()
+          ? "Great key! Keep going."
         : correctStreak >= 5
           ? "Amazing streak! Keep it going!"
           : "Great key! Keep going.";
@@ -1776,6 +2078,8 @@ function answerKey(pressedKey) {
 
 /** Show section-level celebration and offer the next section or a replay. */
 function drawCompleteScreen() {
+  const palette = getAppearancePalette();
+
   // Tests have their own result metrics and actions, but share this screen state.
   if (testMode) {
     drawTestCompleteScreen();
@@ -1792,8 +2096,10 @@ function drawCompleteScreen() {
   const sectionNumber = selectedSection + 1;
 
   // The card heading and color depend on whether the whole level is complete.
-  fill("#FFFFFF");
-  stroke(allSectionsComplete ? "#75B957" : "#6688E8");
+  fill(palette.card);
+  stroke(highContrastEnabled
+    ? palette.border
+    : allSectionsComplete ? "#75B957" : "#6688E8");
   strokeWeight(2);
   rect(250, 135, 780, 475, 32);
 
@@ -1826,13 +2132,13 @@ function drawCompleteScreen() {
   text("★", 640, 205);
   textStyle(NORMAL);
 
-  fill("#287D2B");
+  fill(palette.accent);
   textSize(40);
   textStyle(BOLD);
   text(allSectionsComplete ? "Level Complete!" : "Section Complete!", 640, 270);
   textStyle(NORMAL);
 
-  fill("#333333");
+  fill(palette.text);
   textSize(19);
   text(
     allSectionsComplete
@@ -1885,7 +2191,7 @@ function drawCompleteScreen() {
   );
 
   noStroke();
-  fill("#444444");
+  fill(palette.secondaryText);
   textSize(15);
   text(
     "Mistakes this section: " + lessonMistakes +
@@ -1897,6 +2203,8 @@ function drawCompleteScreen() {
 
 /** Calculate and display final typing-test speed, accuracy, errors, and time. */
 function drawTestCompleteScreen() {
+  const palette = getAppearancePalette();
+
   // Avoid a zero-duration division if the test was completed almost instantly.
   const elapsedSeconds = Math.max(
     1,
@@ -1915,8 +2223,8 @@ function drawTestCompleteScreen() {
   drawHeader("Typing Test Results");
   drawWorkspace();
 
-  fill("#FFFFFF");
-  stroke("#6688E8");
+  fill(palette.card);
+  stroke(highContrastEnabled ? palette.border : "#6688E8");
   strokeWeight(2);
   rect(220, 118, 840, 505, 30);
 
@@ -1930,13 +2238,13 @@ function drawTestCompleteScreen() {
   text("★", 640, 178);
   textStyle(NORMAL);
 
-  fill("#287D2B");
+  fill(palette.accent);
   textSize(39);
   textStyle(BOLD);
   text("Congratulations!", 640, 237);
   textStyle(NORMAL);
 
-  fill("#444444");
+  fill(palette.secondaryText);
   textSize(18);
   text(
     "You finished the full typing test. Keep practicing to improve your score!",
@@ -1956,24 +2264,24 @@ function drawTestCompleteScreen() {
   for (let i = 0; i < stats.length; i++) {
     const x = 270 + i * 187;
 
-    fill("#F5F7FB");
-    stroke(stats[i].color);
+    fill(palette.panel);
+    stroke(highContrastEnabled ? palette.accent : stats[i].color);
     strokeWeight(2);
     rect(x, 320, 170, 105, 14);
 
     noStroke();
-    fill("#555555");
+    fill(palette.secondaryText);
     textSize(13);
     textStyle(BOLD);
     text(stats[i].label, x + 85, 345);
 
-    fill(stats[i].color);
+    fill(highContrastEnabled ? palette.accent : stats[i].color);
     textSize(27);
     text(stats[i].value, x + 85, 388);
     textStyle(NORMAL);
   }
 
-  fill("#444444");
+  fill(palette.secondaryText);
   textSize(16);
   text("Passage progress", 640, 455);
   drawProgressBar(
@@ -2145,6 +2453,12 @@ function handleAction(action, data) {
       if (testMode) {
         // Start a new run with a different passage from the shuffled bag.
         startTest();
+      } else if (isKeyDrillLesson()) {
+        currentStep = 0;
+        fallingKeyStartTime = millis();
+        feedback = "";
+        feedbackType = "";
+        feedbackUntil = 0;
       } else {
         // For a lesson, rewind only to the beginning of the current word.
         currentStep = currentSequence.lastIndexOf(" ", currentStep - 1) + 1;
