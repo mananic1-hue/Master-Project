@@ -250,10 +250,11 @@ const lessons = {
       },
       {
         title: "Level 2: Type a Sentence",
+        sentencePractice: true,
         sections: [
-          ["The", "quick", "dog", "jumps."],
-          ["It", "runs", "over", "a", "log!"],
-          ["Then", "the", "dog", "runs", "home."]
+          ["The", "cat", "can", "run."],
+          ["We", "see", "a", "big", "dog."],
+          ["I", "like", "my", "blue", "hat."]
         ]
       },
       {
@@ -1305,6 +1306,9 @@ function loadLessonSection(sectionIndex) {
       selectedGroup,
       sectionIndex
     );
+  } else if (group.sentencePractice) {
+    currentWords = [...group.sections[sectionIndex]];
+    currentSequence = buildTypingSequence(currentWords);
   } else {
     // Build a shuffled prompt from this level's vocabulary. The section index
     // still controls progress, while the prompt changes whenever it is loaded.
@@ -1704,6 +1708,44 @@ function drawCurrentWord() {
   textStyle(NORMAL);
 }
 
+/** Show a complete sentence with character-by-character typing feedback. */
+function drawCurrentSentence() {
+  const palette = getAppearancePalette();
+  const sentence = currentSequence;
+  textSize(30);
+  textStyle(BOLD);
+  const characterWidths = sentence.map(character => textWidth(character));
+  const sentenceWidth = characterWidths.reduce(
+    (total, width) => total + width,
+    0
+  );
+  let x = CANVAS_W / 2 - sentenceWidth / 2;
+
+  for (let i = 0; i < sentence.length; i++) {
+    const character = sentence[i];
+    const characterWidth = characterWidths[i];
+    fill(
+      i < currentStep
+        ? palette.completed
+        : i === currentStep
+          ? palette.accent
+          : palette.text
+    );
+    text(character, x + characterWidth / 2, 207);
+
+    if (i === currentStep) {
+      stroke(palette.accent);
+      strokeWeight(3);
+      line(x, 232, x + characterWidth, 232);
+      noStroke();
+    }
+
+    x += characterWidth;
+  }
+
+  textStyle(NORMAL);
+}
+
 /** Draw the final-section playfield as one vertical lane with a press box. */
 function drawFallingKey() {
   const palette = getAppearancePalette();
@@ -1847,6 +1889,9 @@ function drawExerciseScreen() {
   const palette = getAppearancePalette();
   const keyDrillMode = isKeyDrillLesson();
   const fallingMode = isFallingKeysLesson();
+  const sentencePractice = !testMode &&
+    !keyDrillMode &&
+    lessons[selectedLesson].groups[selectedGroup].sentencePractice === true;
   // Expire temporary feedback by comparing p5's elapsed time with its deadline.
   if (feedbackUntil > 0 && millis() >= feedbackUntil) {
     feedback = "";
@@ -1922,20 +1967,30 @@ function drawExerciseScreen() {
     fill(palette.secondaryText);
     textSize(19);
     text(
-      target === " "
-        ? "Press SPACE between words:"
-        : "Section " + (selectedSection + 1) + " of " +
+      sentencePractice
+        ? "Section " + (selectedSection + 1) + " of " +
           lessons[selectedLesson].groups[selectedGroup].sections.length +
-          "  ·  Type the words:",
+          "  ·  Type the sentence:"
+        : target === " "
+          ? "Press SPACE between words:"
+          : "Section " + (selectedSection + 1) + " of " +
+            lessons[selectedLesson].groups[selectedGroup].sections.length +
+            "  ·  Type the words:",
       640,
       151
     );
-    drawCurrentWord();
+    if (sentencePractice) {
+      drawCurrentSentence();
+    } else {
+      drawCurrentWord();
+    }
     noStroke();
     fill(palette.secondaryText);
     textSize(13);
     text(
-      "Word order changes each time · Match case and punctuation",
+      sentencePractice
+        ? "Type the sentence in order · Match case and punctuation"
+        : "Word order changes each time · Match case and punctuation",
       640,
       247
     );
@@ -2061,7 +2116,9 @@ function drawExerciseScreen() {
     text(
       (isKeyDrillLesson()
         ? "Keys: " + currentStep + " / " + currentSequence.length
-        : "Words: " + currentWords.length) +
+        : sentencePractice
+          ? "Characters: " + currentStep + " / " + currentSequence.length
+          : "Words: " + currentWords.length) +
       "  |  Sections done: " + completedSectionCount + " / " +
       lessons[selectedLesson].groups[selectedGroup].sections.length +
       "  |  Mistakes: " + lessonMistakes +
@@ -2091,7 +2148,9 @@ function drawExerciseScreen() {
       ? "Restart Passage"
       : isKeyDrillLesson()
         ? "Try This Line Again"
-        : "Try This Word Again",
+        : sentencePractice
+          ? "Try This Sentence Again"
+          : "Try This Word Again",
     "tryAgain",
     {
       bg: "#FFFFFF",
@@ -2714,6 +2773,10 @@ function handleAction(action, data) {
         // Start a new run with a different passage from the shuffled bag.
         startTest();
       } else if (isKeyDrillLesson()) {
+        loadLessonSection(selectedSection);
+      } else if (
+        lessons[selectedLesson].groups[selectedGroup].sentencePractice
+      ) {
         loadLessonSection(selectedSection);
       } else {
         // For a lesson, rewind only to the beginning of the current word.
