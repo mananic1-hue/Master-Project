@@ -5,14 +5,18 @@
 Open `index.html` in a browser, or serve the repository with a local web server.
 The page loads p5.js and the typing lesson interface from `alex_ui.js`.
 
-Learn the Keys 1 and 2 have three levels each. Their exercises practice only
-the keys named by the level, with piano-style falling tiles in every level.
-Each tile lands on the playfield and waits for the learner; no timing is needed.
-Learners can type the key or tap its on-screen piano key. Typing Code has three
-word-based levels. Completed sections are saved automatically in the current
-browser and restored when the game is opened again. Use **Reset Progress** on
-the lesson screen to clear all saved lesson progress. This local save does not
-sync to other browsers or devices.
+Learn the Keys 1 and 2 have three levels each. Every level has three sections:
+the first two show the practice keys side by side, and the final section uses
+piano-style falling tiles. Key order is shuffled whenever a section is started
+or restarted, with no identical keys back to back. In the first two sections,
+the on-screen key bubbles bounce when pressed. In the final section, each tile
+falls down a single lane into a press box and waits for the learner. Press the
+physical key or click the box once the tile fits inside; there is no need to
+wait for it to finish settling.
+Typing Code has three word-based levels. Completed sections are saved
+automatically in the current browser and restored when the game is opened
+again. Use **Reset Progress** on the lesson screen to clear all saved lesson
+progress. This local save does not sync to other browsers or devices.
 Use **Style** to choose a Calm Blue, Soft Green, or Warm Sand theme. Themes
 change the game background and typing text while keeping the layout and buttons
 familiar. Turn on **High contrast** for a deep, theme-tinted background, bright

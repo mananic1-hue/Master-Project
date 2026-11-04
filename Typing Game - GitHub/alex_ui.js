@@ -30,6 +30,9 @@
 
 const CANVAS_W = 1280;
 const CANVAS_H = 670;
+const FALLING_KEY_DURATION_MS = 850;
+// Enable input as soon as the tile fits inside the press box, before it settles.
+const FALLING_KEY_READY_FRACTION = 0.76;
 const APPEARANCE_STORAGE_KEY = "typingGameAppearance";
 const COLOR_THEMES = {
   classic: {
@@ -139,8 +142,12 @@ let currentSequence = [];
 let currentStep = 0;
 let currentWords = [];
 let fallingKeyStartTime = 0;
+let keyBubbleAnimationKey = "";
+let keyBubbleAnimationStart = 0;
+let keyBubbleAnimationCorrect = true;
 // Remember the last lesson prompt for each section so a restart changes it.
 let lastLessonPrompts = {};
+let lastKeySequences = {};
 
 // Completion shape: completedLevels[lessonID][groupIndex][sectionIndex].
 // Each innermost boolean records whether that section has been completed.
@@ -176,29 +183,11 @@ let hitboxes = [];
 // 2. LESSON DATA
 // --------------------------------------------------
 
-/** Build three key-only practice lines, each repeating every key three times. */
+/** Build three key-only sections, each practicing every key three times. */
 function createKeyPracticeSections(keys) {
-  const letterKeys = keys.filter(key => key !== " ");
-  const includesSpace = keys.includes(" ");
-  const sections = [];
-
-  for (let sectionIndex = 0; sectionIndex < 3; sectionIndex++) {
-    const orderedKeys = sectionIndex === 0
-      ? letterKeys
-      : sectionIndex === 1
-        ? [...letterKeys.slice(1), letterKeys[0]]
-        : [...letterKeys].reverse();
-    const sequence = [];
-
-    for (let repetition = 0; repetition < 3; repetition++) {
-      sequence.push(...orderedKeys);
-      if (includesSpace) sequence.push(" ");
-    }
-
-    sections.push(sequence);
-  }
-
-  return sections;
+  return Array.from({ length: 3 }, () =>
+    Array.from({ length: 3 }, () => keys).flat()
+  );
 }
 
 // Word lessons store sections as words; key lessons store the exact key
@@ -285,7 +274,13 @@ function isKeyDrillLesson() {
 
 /** Whether the selected exercise is one of the key-only lessons. */
 function isFallingKeysLesson() {
-  return isKeyDrillLesson();
+  return isKeyDrillLesson() && selectedSection === 2;
+}
+
+/** Keep falling-key input and the on-screen landing state in sync. */
+function isFallingKeyReady() {
+  return millis() - fallingKeyStartTime >=
+    FALLING_KEY_DURATION_MS * FALLING_KEY_READY_FRACTION;
 }
 
 // Each test has two paragraphs so the learner also practices pressing ENTER.
@@ -340,6 +335,107 @@ function shuffleItems(items) {
   }
 
   return shuffled;
+}
+
+/** Shuffle a key sequence without adjacent duplicates or repeating a line. */
+function createRandomizedKeySequence(keys, lessonID, groupIndex, sectionIndex) {
+  const promptKey = lessonID + ":" + groupIndex + ":" + sectionIndex;
+  const previousSequence = lastKeySequences[promptKey];
+  const keyPool = Array.from({ length: 3 }, () => keys).flat();
+  let sequence;
+
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const candidate = shuffleItems(keyPool);
+    const hasAdjacentMatches = candidate.some(
+      (key, index) => index > 0 && key === candidate[index - 1]
+    );
+    if (!hasAdjacentMatches && candidate.join("") !== previousSequence) {
+      sequence = candidate;
+      break;
+    }
+  }
+
+  if (!sequence) {
+    const shuffledKeys = shuffleItems(keys);
+    sequence = [];
+    for (let repetition = 0; repetition < 3; repetition++) {
+      sequence.push(
+        ...shuffledKeys.map((_, index) =>
+          shuffledKeys[(index + repetition) % shuffledKeys.length]
+        )
+      );
+    }
+
+    if (sequence.join("") === previousSequence) {
+      sequence = [...sequence.slice(1), sequence[0]];
+    }
+  }
+
+  lastKeySequences[promptKey] = sequence.join("");
+  return sequence;
+}
+
+/**
+ * Draw a tappable key bubble and move it briefly after the learner presses it.
+ */
+function drawKeyBubble(key, x, y, w, h, active, isSpace) {
+  const palette = getAppearancePalette();
+  const isAnimating = key === keyBubbleAnimationKey;
+  const animationProgress = isAnimating
+    ? Math.min(1, (millis() - keyBubbleAnimationStart) / 280)
+    : 1;
+  let bounce = 0;
+  let shake = 0;
+
+  if (isAnimating && animationProgress < 1) {
+    if (keyBubbleAnimationCorrect) {
+      bounce = Math.sin(animationProgress * Math.PI) * 18;
+    } else {
+      shake = Math.sin(animationProgress * Math.PI * 6) *
+        (1 - animationProgress) * 7;
+    }
+  }
+
+  const visualY = y - bounce;
+  const bubbleW = isSpace ? Math.min(w - 18, 170) : Math.min(h, w - 16);
+  const visualW = bubbleW + bounce * 0.18;
+  const visualH = h + bounce * 0.18;
+  const visualX = x + (w - visualW) / 2 + shake;
+  const visualTop = visualY + (h - visualH) / 2;
+  const bubbleColor = active
+    ? highContrastEnabled
+      ? palette.accent
+      : COLOR_THEMES[selectedColorTheme].contrastAccent
+    : palette.card;
+  const radius = isSpace ? visualH / 2 : visualW / 2;
+
+  noStroke();
+  fill(0, 0, 0, 18);
+  ellipse(x + w / 2, y + h - 2, w * 0.72, 15);
+  fill(bubbleColor);
+  stroke(active ? palette.accent : palette.border);
+  strokeWeight(active ? 3 : 2);
+  rect(visualX, visualTop, visualW, visualH, radius);
+
+  noStroke();
+  fill(active ? "#17324D" : palette.text);
+  textSize(isSpace ? 20 : 37);
+  textStyle(BOLD);
+  text(
+    isSpace ? "SPACE" : key.toUpperCase(),
+    visualX + visualW / 2,
+    visualTop + visualH / 2
+  );
+  textStyle(NORMAL);
+
+  hitboxes.push({
+    x,
+    y,
+    w,
+    h,
+    action: "answerKey",
+    data: key
+  });
 }
 
 /**
@@ -1201,7 +1297,12 @@ function loadLessonSection(sectionIndex) {
   const group = lessons[selectedLesson].groups[selectedGroup];
   if (Array.isArray(group.keys)) {
     currentWords = [];
-    currentSequence = [...group.sections[sectionIndex]];
+    currentSequence = createRandomizedKeySequence(
+      group.keys,
+      selectedLesson,
+      selectedGroup,
+      sectionIndex
+    );
   } else {
     // Build a shuffled prompt from this level's vocabulary. The section index
     // still controls progress, while the prompt changes whenever it is loaded.
@@ -1217,6 +1318,7 @@ function loadLessonSection(sectionIndex) {
   // A new section starts at the first character with clean feedback/statistics.
   currentStep = 0;
   fallingKeyStartTime = millis();
+  keyBubbleAnimationKey = "";
   feedback = "";
   feedbackType = "";
   feedbackUntil = 0;
@@ -1600,8 +1702,106 @@ function drawCurrentWord() {
   textStyle(NORMAL);
 }
 
-/** Draw a piano-style playfield with one falling tile and tappable piano keys. */
+/** Draw the final-section playfield as one vertical lane with a press box. */
 function drawFallingKey() {
+  const palette = getAppearancePalette();
+  const group = lessons[selectedLesson].groups[selectedGroup];
+  const centerX = CANVAS_W / 2;
+  const laneX = centerX - 135;
+  const laneY = 160;
+  const laneWidth = 270;
+  const laneHeight = 300;
+  const targetBox = {
+    x: centerX - 110,
+    y: 378,
+    w: 220,
+    h: 82
+  };
+  const tileWidth = 128;
+  const tileHeight = 54;
+  const startY = 185;
+  const landedY = targetBox.y + targetBox.h / 2;
+  const elapsed = Math.max(0, millis() - fallingKeyStartTime);
+  const fallProgress = Math.min(1, elapsed / FALLING_KEY_DURATION_MS);
+  const easedProgress = fallProgress < 0.5
+    ? 4 * Math.pow(fallProgress, 3)
+    : 1 - Math.pow(-2 * fallProgress + 2, 3) / 2;
+  const keyY = startY + (landedY - startY) * easedProgress;
+  const targetKey = currentSequence[currentStep];
+  const tileColor = COLOR_THEMES[selectedColorTheme].contrastAccent;
+  const laneTint = color(tileColor);
+  laneTint.setAlpha(highContrastEnabled ? 24 : 18);
+
+  fill(palette.secondaryText);
+  textSize(16);
+  textStyle(BOLD);
+  text(
+    "SECTION " + (selectedSection + 1) + " OF " +
+      group.sections.length + "    ·    PRESS EACH KEY WHEN IT REACHES THE BOX",
+    centerX,
+    134
+  );
+  textStyle(NORMAL);
+
+  const landed = isFallingKeyReady();
+  noStroke();
+  fill(laneTint);
+  rect(laneX, laneY, laneWidth, laneHeight, 34);
+  stroke(palette.border);
+  strokeWeight(2);
+  noFill();
+  rect(laneX, laneY, laneWidth, laneHeight, 34);
+
+  stroke(palette.border);
+  strokeWeight(2);
+  line(centerX, laneY + 28, centerX, targetBox.y - 43);
+  noStroke();
+  fill(palette.border);
+  triangle(
+    centerX - 9, targetBox.y - 50,
+    centerX + 9, targetBox.y - 50,
+    centerX, targetBox.y - 34
+  );
+
+  fill(highContrastEnabled ? palette.card : "#FFFFFF");
+  stroke(landed ? palette.accent : palette.border);
+  strokeWeight(landed ? 4 : 2);
+  rect(targetBox.x, targetBox.y, targetBox.w, targetBox.h, 18);
+  noStroke();
+  fill(palette.secondaryText);
+  textSize(12);
+  textStyle(BOLD);
+  text(landed ? "PRESS THE KEY" : "DROP ZONE", centerX, targetBox.y - 15);
+  textStyle(NORMAL);
+
+  if (landed) {
+    hitboxes.push({
+      x: targetBox.x,
+      y: targetBox.y,
+      w: targetBox.w,
+      h: targetBox.h,
+      action: "answerKey",
+      data: targetKey
+    });
+  }
+
+  noStroke();
+  fill(0, 0, 0, landed ? 35 : 16);
+  ellipse(centerX, targetBox.y + targetBox.h + 4, tileWidth * 0.86, 13);
+  fill(highContrastEnabled ? palette.accent : tileColor);
+  stroke(highContrastEnabled ? palette.border : "#E8F4FF");
+  strokeWeight(2);
+  rect(centerX - tileWidth / 2, keyY - tileHeight / 2, tileWidth, tileHeight, 16);
+  noStroke();
+  fill("#17324D");
+  textSize(targetKey === " " ? 17 : 30);
+  textStyle(BOLD);
+  text(targetKey === " " ? "SPACE" : targetKey.toUpperCase(), centerX, keyY);
+  textStyle(NORMAL);
+}
+
+/** Draw the first two key-drill sections as a row of tappable keys. */
+function drawStandardKeyPractice() {
   const palette = getAppearancePalette();
   const group = lessons[selectedLesson].groups[selectedGroup];
   const keys = group.keys;
@@ -1609,107 +1809,31 @@ function drawFallingKey() {
   const laneWidth = keys.length === 4 ? 174 : 220;
   const totalWidth = keys.length * laneWidth + (keys.length - 1) * laneGap;
   const left = (CANVAS_W - totalWidth) / 2;
-  const groundY = 405;
-  const keyButtonY = 423;
-  const keyButtonHeight = 48;
-  const tileWidth = Math.min(112, laneWidth * 0.64);
-  const tileHeight = 58;
-  const startY = 163 + tileHeight / 2;
-  const landedY = groundY - tileHeight / 2 - 3;
-  const elapsed = Math.max(0, millis() - fallingKeyStartTime);
-  const fallProgress = Math.min(1, elapsed / 1350);
-  const easedProgress = 1 - Math.pow(1 - fallProgress, 3);
-  const keyY = startY + (landedY - startY) * easedProgress;
   const targetKey = currentSequence[currentStep];
-  const laneIndex = keys.indexOf(targetKey);
-  const tileColor = COLOR_THEMES[selectedColorTheme].contrastAccent;
-  const laneTint = color(tileColor);
-  laneTint.setAlpha(highContrastEnabled ? 24 : 18);
-
-  for (let i = 0; i < keys.length; i++) {
-    const laneX = left + i * (laneWidth + laneGap);
-    noStroke();
-    fill(laneTint);
-    rect(laneX, 164, laneWidth, groundY - 164);
-
-    if (i > 0) {
-      stroke(palette.border);
-      strokeWeight(1.5);
-      line(laneX - laneGap / 2, 164, laneX - laneGap / 2, groundY - 2);
-    }
-
-    drawButton(
-      laneX + 8,
-      keyButtonY,
-      laneWidth - 16,
-      keyButtonHeight,
-      keys[i] === " " ? "SPACE" : keys[i].toUpperCase(),
-      "answerKey",
-      {
-        data: keys[i],
-        bg: keys[i] === targetKey
-          ? highContrastEnabled ? palette.accent : tileColor
-          : palette.card,
-        fg: keys[i] === targetKey ? "#17324D" : palette.text,
-        border: highContrastEnabled ? palette.border : "#7890A7",
-        size: keys[i] === " " ? 17 : 23,
-        radius: 9
-      }
-    );
-  }
-
-  stroke(tileColor);
-  strokeWeight(4);
-  line(left - 10, groundY, left + totalWidth + 10, groundY);
 
   fill(palette.secondaryText);
   textSize(16);
   textStyle(BOLD);
   text(
     "SECTION " + (selectedSection + 1) + " OF " +
-      group.sections.length + "    ·    TYPE OR TAP THE FALLING KEY",
+      group.sections.length + "    ·    TYPE OR TAP THE HIGHLIGHTED KEY",
     640,
     134
   );
   textStyle(NORMAL);
 
-  const targetX = left + laneIndex * (laneWidth + laneGap) +
-    laneWidth / 2;
-  const landed = fallProgress >= 1;
-  noStroke();
-  fill(0, 0, 0, landed ? 45 : 20);
-  ellipse(
-    targetX,
-    groundY + 4,
-    tileWidth * (landed ? 0.95 : 0.65),
-    12
-  );
-  fill(highContrastEnabled ? palette.accent : tileColor);
-  noStroke();
-  rect(
-    targetX - tileWidth / 2,
-    keyY - tileHeight / 2 + 5,
-    tileWidth,
-    tileHeight,
-    13
-  );
-  fill(tileColor);
-  stroke(highContrastEnabled ? palette.border : "#E8F4FF");
-  strokeWeight(2);
-  rect(
-    targetX - tileWidth / 2,
-    keyY - tileHeight / 2,
-    tileWidth,
-    tileHeight,
-    13
-  );
-
-  noStroke();
-  fill("#17324D");
-  textSize(targetKey === " " ? 17 : 30);
-  textStyle(BOLD);
-  text(targetKey === " " ? "SPACE" : targetKey.toUpperCase(), targetX, keyY);
-  textStyle(NORMAL);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    drawKeyBubble(
+      key,
+      left + i * (laneWidth + laneGap),
+      235,
+      laneWidth,
+      122,
+      key === targetKey,
+      key === " "
+    );
+  }
 }
 
 // --------------------------------------------------
@@ -1719,7 +1843,8 @@ function drawFallingKey() {
 /** Render practice/test prompts, keyboard, feedback, progress, and navigation. */
 function drawExerciseScreen() {
   const palette = getAppearancePalette();
-  const pianoMode = isKeyDrillLesson();
+  const keyDrillMode = isKeyDrillLesson();
+  const fallingMode = isFallingKeysLesson();
   // Expire temporary feedback by comparing p5's elapsed time with its deadline.
   if (feedbackUntil > 0 && millis() >= feedbackUntil) {
     feedback = "";
@@ -1730,8 +1855,8 @@ function drawExerciseScreen() {
   drawHeader(
     testMode
       ? "Typing Test"
-      : pianoMode
-        ? "Piano Keys"
+      : keyDrillMode
+        ? fallingMode ? "Falling Keys" : "Key Practice"
         : "Typing Practice"
   );
 
@@ -1776,8 +1901,12 @@ function drawExerciseScreen() {
       128
     );
     drawTestPassage();
-  } else if (pianoMode) {
-    drawFallingKey();
+  } else if (keyDrillMode) {
+    if (fallingMode) {
+      drawFallingKey();
+    } else {
+      drawStandardKeyPractice();
+    }
   } else {
     fill(palette.card);
     stroke(promptBorder);
@@ -1808,7 +1937,7 @@ function drawExerciseScreen() {
   }
 
   // This label reminds learners whether capital letters must match exactly.
-  if (!pianoMode) {
+  if (!keyDrillMode) {
     fill(palette.panel);
     stroke(palette.secondaryText);
     strokeWeight(1);
@@ -1822,7 +1951,7 @@ function drawExerciseScreen() {
   }
 
   // Draw the virtual keys and register their clickable areas.
-  if (!pianoMode) drawVirtualKeyboard();
+  if (!keyDrillMode) drawVirtualKeyboard();
 
   // Feedback has a slight horizontal shake on errors; the same offset is used
   // for both its background and text so they stay visually aligned.
@@ -1853,7 +1982,7 @@ function drawExerciseScreen() {
     rect(350 + feedbackOffset, feedbackY - 19, 580, 38, 12);
   }
 
-  if (!testMode && !pianoMode && currentScreen === "exercise") {
+  if (!testMode && !keyDrillMode && currentScreen === "exercise") {
     fill(palette.secondaryText);
     textSize(13);
     text(
@@ -2012,6 +2141,24 @@ function answerKey(pressedKey) {
   const comparisonKey = isKeyDrillLesson()
     ? normalizedKey.toLowerCase()
     : normalizedKey;
+  if (
+    isFallingKeysLesson() &&
+    !isFallingKeyReady()
+  ) {
+    feedback = "Wait for the key to reach the box.";
+    feedbackType = "good";
+    feedbackUntil = millis() + 700;
+    return;
+  }
+
+  if (isKeyDrillLesson() && !isFallingKeysLesson()) {
+    const keys = lessons[selectedLesson].groups[selectedGroup].keys;
+    keyBubbleAnimationKey = keys.includes(comparisonKey)
+      ? comparisonKey
+      : expectedKey;
+    keyBubbleAnimationStart = millis();
+    keyBubbleAnimationCorrect = comparisonKey === expectedKey;
+  }
   // Shift affects one virtual-key press only, whether the answer was right or wrong.
   virtualShift = false;
 
@@ -2454,11 +2601,7 @@ function handleAction(action, data) {
         // Start a new run with a different passage from the shuffled bag.
         startTest();
       } else if (isKeyDrillLesson()) {
-        currentStep = 0;
-        fallingKeyStartTime = millis();
-        feedback = "";
-        feedbackType = "";
-        feedbackUntil = 0;
+        loadLessonSection(selectedSection);
       } else {
         // For a lesson, rewind only to the beginning of the current word.
         currentStep = currentSequence.lastIndexOf(" ", currentStep - 1) + 1;
