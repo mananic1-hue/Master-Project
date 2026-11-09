@@ -36,6 +36,7 @@ const typingKeySound = new Audio(
 );
 typingKeySound.preload = "auto";
 let gameAudioContext = null;
+let typingKeySoundSource = null;
 let completionMusicTimer = null;
 let completionMusicStarting = false;
 let completionMusicGeneration = 0;
@@ -2352,16 +2353,7 @@ function answerKey(pressedKey) {
 
   if (comparisonKey === expectedKey) {
     // Correct input advances exactly one character and updates the streak.
-    const audioContext = getGameAudioContext();
-    if (audioContext && audioContext.state === "suspended") {
-      audioContext.resume().catch((error) => {
-        console.error("Unable to start game audio.", error);
-      });
-    }
-    typingKeySound.currentTime = 0;
-    typingKeySound.play().catch((error) => {
-      console.error("Unable to play the typing key sound.", error);
-    });
+    playTypingKeySound();
     currentStep++;
     if (isFallingKeysLesson()) fallingKeyStartTime = millis();
     correctStreak++;
@@ -2465,6 +2457,45 @@ function getGameAudioContext() {
     gameAudioContext = new AudioContextConstructor();
   }
   return gameAudioContext;
+}
+
+/** Warm and soften the mechanical key sample for a smoother, lubricated feel. */
+function playTypingKeySound() {
+  const context = getGameAudioContext();
+  if (!context) {
+    typingKeySound.currentTime = 0;
+    typingKeySound.play().catch((error) => {
+      console.error("Unable to play the typing key sound.", error);
+    });
+    return;
+  }
+
+  if (!typingKeySoundSource) {
+    typingKeySoundSource = context.createMediaElementSource(typingKeySound);
+    const warmth = context.createBiquadFilter();
+    const softener = context.createBiquadFilter();
+    warmth.type = "lowshelf";
+    warmth.frequency.value = 230;
+    warmth.gain.value = 3.5;
+    softener.type = "lowpass";
+    softener.frequency.value = 6500;
+    softener.Q.value = 0.7;
+    typingKeySoundSource.connect(warmth);
+    warmth.connect(softener);
+    softener.connect(context.destination);
+  }
+
+  if (context.state === "suspended") {
+    context.resume().catch((error) => {
+      console.error("Unable to start game audio.", error);
+    });
+  }
+
+  typingKeySound.playbackRate = 0.94;
+  typingKeySound.currentTime = 0;
+  typingKeySound.play().catch((error) => {
+    console.error("Unable to play the typing key sound.", error);
+  });
 }
 
 /** Start an upbeat generated melody while the lesson congratulations screen is open. */
