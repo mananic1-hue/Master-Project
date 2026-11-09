@@ -30,6 +30,9 @@
 
 const CANVAS_W = 1280;
 const CANVAS_H = 670;
+const FALLING_KEY_DURATION_MS = 850;
+// Enable input as soon as the tile fits inside the press box, before it settles.
+const FALLING_KEY_READY_FRACTION = 0.76;
 const APPEARANCE_STORAGE_KEY = "typingGameAppearance";
 const COLOR_THEMES = {
   classic: {
@@ -139,8 +142,15 @@ let currentSequence = [];
 let currentStep = 0;
 let currentWords = [];
 let fallingKeyStartTime = 0;
+let keyBubbleAnimationKey = "";
+let keyBubbleAnimationStart = 0;
+let keyBubbleAnimationCorrect = true;
+let completionAnimationStart = 0;
+let completionParticles = [];
 // Remember the last lesson prompt for each section so a restart changes it.
 let lastLessonPrompts = {};
+let randomizedSentencePrompts = {};
+let lastKeySequences = {};
 
 // Completion shape: completedLevels[lessonID][groupIndex][sectionIndex].
 // Each innermost boolean records whether that section has been completed.
@@ -161,9 +171,8 @@ let lessonMistakes = 0;
 let testMode = false;
 let testErrors = 0;
 let testStartTime = 0;
-// Test passages are drawn from a shuffled bag, then reshuffled after all are used.
-let randomizedTestPassages = [];
-let lastTestPassage = "";
+// Keep generated quiz prompts unique within the current browser session.
+let usedTestPassages = new Set();
 let videoPlaying = false;
 // The virtual Shift state applies to the next virtual letter only.
 let virtualShift = false;
@@ -176,29 +185,11 @@ let hitboxes = [];
 // 2. LESSON DATA
 // --------------------------------------------------
 
-/** Build three key-only practice lines, each repeating every key three times. */
+/** Build three key-only sections, each practicing every key three times. */
 function createKeyPracticeSections(keys) {
-  const letterKeys = keys.filter(key => key !== " ");
-  const includesSpace = keys.includes(" ");
-  const sections = [];
-
-  for (let sectionIndex = 0; sectionIndex < 3; sectionIndex++) {
-    const orderedKeys = sectionIndex === 0
-      ? letterKeys
-      : sectionIndex === 1
-        ? [...letterKeys.slice(1), letterKeys[0]]
-        : [...letterKeys].reverse();
-    const sequence = [];
-
-    for (let repetition = 0; repetition < 3; repetition++) {
-      sequence.push(...orderedKeys);
-      if (includesSpace) sequence.push(" ");
-    }
-
-    sections.push(sequence);
-  }
-
-  return sections;
+  return Array.from({ length: 3 }, () =>
+    Array.from({ length: 3 }, () => keys).flat()
+  );
 }
 
 // Word lessons store sections as words; key lessons store the exact key
@@ -251,6 +242,12 @@ const lessons = {
     groups: [
       {
         title: "Level 1: Short Words",
+        practiceWords: [
+          "cat", "dog", "sun", "red", "fox", "hat", "run", "big", "map",
+          "bed", "cup", "box", "hen", "top", "leg", "win", "fun", "jam",
+          "bus", "pen", "van", "hop", "sit", "mop", "web", "six", "zip",
+          "mud", "bug", "lip", "net", "pot", "fan", "get", "fit", "hot"
+        ],
         sections: [
           ["The", "cat", "ran."],
           ["A", "red", "fox", "jumps!"],
@@ -259,14 +256,44 @@ const lessons = {
       },
       {
         title: "Level 2: Type a Sentence",
+        sentencePractice: true,
+        sentencePrompts: [
+          "The cat can run.",
+          "We see a big dog.",
+          "I like my blue hat.",
+          "A red fox can hop.",
+          "The sun is warm.",
+          "My dog likes to nap.",
+          "We can play a game.",
+          "The bird can fly.",
+          "I see a green frog.",
+          "A small bug is here.",
+          "You can make a big map.",
+          "The blue bus is fast.",
+          "We like the sunny day.",
+          "My red cup is on top.",
+          "The dog ran to the van.",
+          "I can see the bright sun.",
+          "A cat sat on my bed.",
+          "The hen has a little egg."
+        ],
         sections: [
-          ["The", "quick", "dog", "jumps."],
-          ["It", "runs", "over", "a", "log!"],
-          ["Then", "the", "dog", "runs", "home."]
+          ["The", "cat", "can", "run."],
+          ["We", "see", "a", "big", "dog."],
+          ["I", "like", "my", "blue", "hat."]
         ]
       },
       {
         title: "Level 3: Longer Words",
+        practiceWords: [
+          "practice", "progress", "typing", "smooth", "focus", "improve",
+          "every", "day", "careful", "quickly", "bright", "learning",
+          "helpful", "remember", "computer", "keyboard", "creative",
+          "friendly", "important", "together", "favorite", "beautiful",
+          "wonderful", "challenge", "confident", "discover", "adventure",
+          "excellent", "delightful", "knowledge", "excellent", "curious",
+          "thoughtful", "enjoyable", "powerful", "successful", "patient"
+        ],
         sections: [
           ["Practice", "makes", "progress."],
           ["Typing", "feels", "smooth", "with", "focus."],
@@ -285,37 +312,58 @@ function isKeyDrillLesson() {
 
 /** Whether the selected exercise is one of the key-only lessons. */
 function isFallingKeysLesson() {
-  return isKeyDrillLesson();
+  return isKeyDrillLesson() && selectedSection === 2;
 }
 
-// Each test has two paragraphs so the learner also practices pressing ENTER.
-// The passages are original and cover a range of everyday typing vocabulary.
-const testPassages = [
-  [
-    "Mira packed a small bag and walked toward the lake. The cool air moved through the trees, and sunlight crossed the water.",
-    "A blue bird landed nearby. Mira wrote a note about the quiet morning before following the path back home."
+/** Keep falling-key input and the on-screen landing state in sync. */
+function isFallingKeyReady() {
+  return millis() - fallingKeyStartTime >=
+    FALLING_KEY_DURATION_MS * FALLING_KEY_READY_FRACTION;
+}
+
+// Each quiz passage is generated from these combinations so practice can keep
+// changing without downloading or maintaining a fixed passage list.
+const testPassageWords = {
+  names: [
+    "Mira", "Leo", "Nina", "Sam", "Ava", "Owen", "Maya", "Jordan",
+    "Riley", "Casey", "Kai", "Tara"
   ],
-  [
-    "The class built a paper tower and tested it near the window. Their first design leaned, so they changed the base.",
-    "They tried again and watched it stand tall beside the books. Then they wrote down what made the new design stronger."
+  places: [
+    "garden", "station", "library", "harbor", "workshop", "meadow",
+    "museum", "market", "trail", "classroom", "shore", "greenhouse"
   ],
-  [
-    "A warm breeze crossed the garden as Leo watered the young plants. The soil felt soft beneath his shoes.",
-    "He marked each row on a chart and returned the tools before the afternoon rain began to fall across the yard."
+  animals: [
+    "rabbit", "fox", "bird", "turtle", "puppy", "otter", "horse",
+    "squirrel", "kitten", "duck", "butterfly", "dolphin"
   ],
-  [
-    "Nina followed a map through the town square and found a small shop beside the bridge. A bell rang as she entered.",
-    "She asked for directions, thanked the shopkeeper, and took the path along the river toward the old stone steps."
+  objects: [
+    "basket", "notebook", "lantern", "camera", "map", "parcel", "compass",
+    "lunchbox", "toolbox", "sketchbook", "telescope", "journal", "umbrella"
   ],
-  [
-    "The bright moon appeared while the campers set up their tent. They shared a warm meal near the trail.",
-    "Later, they listened to the wind, checked their supplies, and planned a morning hike through the nearby hills."
+  adjectives: [
+    "quiet", "bright", "gentle", "curious", "colorful", "wooden", "silver",
+    "small", "fresh", "sunny", "peaceful", "lively"
   ],
-  [
-    "A robot rolled across the floor and stopped beside a red box. Sam checked its wheels and tightened one small screw.",
-    "After the repair, the robot moved again and carried the box across the room to a shelf near the bright window."
+  actions: [
+    "waited", "wandered", "rested", "strolled", "paused", "played",
+    "slept", "swam", "trotted", "glided", "explored", "hopped"
+  ],
+  times: [
+    "cool morning", "sunny afternoon", "quiet evening", "spring day",
+    "Saturday morning", "bright autumn day", "warm summer evening",
+    "cloudy afternoon", "early morning", "clear night"
+  ],
+  activities: [
+    "explore", "relax", "learn something new", "take a walk",
+    "practice drawing", "look for birds", "watch the sunset", "read quietly",
+    "meet a friend", "take a few photos"
+  ],
+  topics: [
+    "local birds", "the night sky", "old maps", "garden plants",
+    "simple machines", "ocean life", "weather patterns", "folk music",
+    "wild flowers", "distant planets", "forest animals", "painted signs"
   ]
-];
+};
 
 /**
  * Convert a section's words into the character-by-character answer sequence.
@@ -342,6 +390,107 @@ function shuffleItems(items) {
   return shuffled;
 }
 
+/** Shuffle a key sequence without adjacent duplicates or repeating a line. */
+function createRandomizedKeySequence(keys, lessonID, groupIndex, sectionIndex) {
+  const promptKey = lessonID + ":" + groupIndex + ":" + sectionIndex;
+  const previousSequence = lastKeySequences[promptKey];
+  const keyPool = Array.from({ length: 3 }, () => keys).flat();
+  let sequence;
+
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const candidate = shuffleItems(keyPool);
+    const hasAdjacentMatches = candidate.some(
+      (key, index) => index > 0 && key === candidate[index - 1]
+    );
+    if (!hasAdjacentMatches && candidate.join("") !== previousSequence) {
+      sequence = candidate;
+      break;
+    }
+  }
+
+  if (!sequence) {
+    const shuffledKeys = shuffleItems(keys);
+    sequence = [];
+    for (let repetition = 0; repetition < 3; repetition++) {
+      sequence.push(
+        ...shuffledKeys.map((_, index) =>
+          shuffledKeys[(index + repetition) % shuffledKeys.length]
+        )
+      );
+    }
+
+    if (sequence.join("") === previousSequence) {
+      sequence = [...sequence.slice(1), sequence[0]];
+    }
+  }
+
+  lastKeySequences[promptKey] = sequence.join("");
+  return sequence;
+}
+
+/**
+ * Draw a tappable key bubble and move it briefly after the learner presses it.
+ */
+function drawKeyBubble(key, x, y, w, h, active, isSpace) {
+  const palette = getAppearancePalette();
+  const isAnimating = key === keyBubbleAnimationKey;
+  const animationProgress = isAnimating
+    ? Math.min(1, (millis() - keyBubbleAnimationStart) / 280)
+    : 1;
+  let bounce = 0;
+  let shake = 0;
+
+  if (isAnimating && animationProgress < 1) {
+    if (keyBubbleAnimationCorrect) {
+      bounce = Math.sin(animationProgress * Math.PI) * 18;
+    } else {
+      shake = Math.sin(animationProgress * Math.PI * 6) *
+        (1 - animationProgress) * 7;
+    }
+  }
+
+  const visualY = y - bounce;
+  const bubbleW = isSpace ? Math.min(w - 18, 170) : Math.min(h, w - 16);
+  const visualW = bubbleW + bounce * 0.18;
+  const visualH = h + bounce * 0.18;
+  const visualX = x + (w - visualW) / 2 + shake;
+  const visualTop = visualY + (h - visualH) / 2;
+  const bubbleColor = active
+    ? highContrastEnabled
+      ? palette.accent
+      : COLOR_THEMES[selectedColorTheme].contrastAccent
+    : palette.card;
+  const radius = isSpace ? visualH / 2 : visualW / 2;
+
+  noStroke();
+  fill(0, 0, 0, 18);
+  ellipse(x + w / 2, y + h - 2, w * 0.72, 15);
+  fill(bubbleColor);
+  stroke(active ? palette.accent : palette.border);
+  strokeWeight(active ? 3 : 2);
+  rect(visualX, visualTop, visualW, visualH, radius);
+
+  noStroke();
+  fill(active ? "#17324D" : palette.text);
+  textSize(isSpace ? 20 : 37);
+  textStyle(BOLD);
+  text(
+    isSpace ? "SPACE" : key.toUpperCase(),
+    visualX + visualW / 2,
+    visualTop + visualH / 2
+  );
+  textStyle(NORMAL);
+
+  hitboxes.push({
+    x,
+    y,
+    w,
+    h,
+    action: "answerKey",
+    data: key
+  });
+}
+
 /**
  * Create a fresh prompt from the selected level's vocabulary.
  * Words stay tied to the chosen lesson and level, but their order changes.
@@ -349,7 +498,7 @@ function shuffleItems(items) {
 function createRandomizedLessonPrompt(lessonID, groupIndex, sectionIndex) {
   const group = lessons[lessonID].groups[groupIndex];
   const wordPool = [...new Set(
-    group.sections.flat().map(word =>
+    (group.practiceWords || group.sections.flat()).map(word =>
       word.replace(/[.,!?;:]+$/g, "").toLowerCase()
     )
   )];
@@ -392,32 +541,84 @@ function createRandomizedLessonPrompt(lessonID, groupIndex, sectionIndex) {
   return promptWords;
 }
 
-/**
- * Select one test passage from a shuffled bag.
- * A passage will not repeat until the other passages have been used.
- */
-function getNextTestPassage() {
-  if (randomizedTestPassages.length === 0) {
-    randomizedTestPassages = shuffleItems(testPassages);
-
-    // The next passage comes from the end of the bag, so avoid putting the
-    // previous passage there when a new shuffled batch is created.
-    if (
-      randomizedTestPassages.length > 1 &&
-      randomizedTestPassages[randomizedTestPassages.length - 1].join("\n") ===
-        lastTestPassage
-    ) {
-      const lastIndex = randomizedTestPassages.length - 1;
-      [randomizedTestPassages[lastIndex], randomizedTestPassages[lastIndex - 1]] = [
-        randomizedTestPassages[lastIndex - 1],
-        randomizedTestPassages[lastIndex]
-      ];
-    }
+/** Select a fresh complete sentence for the sentence-practice lesson. */
+function createRandomizedSentencePrompt(lessonID, groupIndex) {
+  const group = lessons[lessonID].groups[groupIndex];
+  const promptKey = lessonID + ":" + groupIndex + ":sentences";
+  const previousPrompt = lastLessonPrompts[promptKey];
+  if (
+    !Array.isArray(randomizedSentencePrompts[promptKey]) ||
+    randomizedSentencePrompts[promptKey].length === 0
+  ) {
+    const newBatch = shuffleItems(
+      group.sentencePrompts.filter(sentence => sentence !== previousPrompt)
+    );
+    randomizedSentencePrompts[promptKey] = newBatch.length > 0
+      ? newBatch
+      : shuffleItems(group.sentencePrompts);
   }
 
-  const passage = randomizedTestPassages.pop();
-  lastTestPassage = passage.join("\n");
-  return [...passage];
+  const sentence = randomizedSentencePrompts[promptKey].pop();
+  lastLessonPrompts[promptKey] = sentence;
+  return sentence.split(" ");
+}
+
+/** Generate four varied sentences arranged as two quiz paragraphs. */
+function createGeneratedTestPassage() {
+  const words = testPassageWords;
+  const choose = list => list[Math.floor(Math.random() * list.length)];
+  const withArticle = noun =>
+    (/^[aeiou]/i.test(noun) ? "an " : "a ") + noun;
+  const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
+  const name = choose(words.names);
+  const place = choose(words.places);
+  const animal = choose(words.animals);
+  const object = choose(words.objects);
+  const adjective = choose(words.adjectives);
+  const time = choose(words.times);
+  const topic = choose(words.topics);
+  const activities = shuffleItems(words.activities);
+  const actions = shuffleItems(words.actions);
+  const sentences = shuffleItems([
+    "On a " + time + ", " + name + " visited the " + place +
+      " to " + activities[0] + ".",
+    capitalize(
+      withArticle(adjective) + " " + animal + " " + actions[0] +
+      " beside the " + place + "."
+    ),
+    "The " + adjective + " " + object + " helped " + name +
+      " find the way through the " + place + ".",
+    "That " + time + ", " + name + " studied " + topic +
+      " and wrote notes in a " + choose(["notebook", "journal", "sketchbook"]) + ".",
+    "At the " + place + ", " + name + " learned about " + topic +
+      " and asked a thoughtful question.",
+    "After a short walk, " + name + " shared " + withArticle(adjective) +
+      " " + object + " with a friend.",
+    name + " took " + withArticle(object) + " outside and drew the " +
+      adjective + " " + place + ".",
+    "Near the " + place + ", " + withArticle(animal) + " " + actions[1] +
+      " while " + name + " watched from a safe distance."
+  ]);
+  return [
+    sentences.slice(0, 2).join(" "),
+    sentences.slice(2, 4).join(" ")
+  ];
+}
+
+/**
+ * Generate a new test passage and avoid reusing one in this browser session.
+ */
+function getNextTestPassage() {
+  let passage;
+  let passageText;
+
+  do {
+    passage = createGeneratedTestPassage();
+    passageText = passage.join("\n");
+  } while (usedTestPassages.has(passageText));
+
+  usedTestPassages.add(passageText);
+  return passage;
 }
 
 /**
@@ -1201,7 +1402,18 @@ function loadLessonSection(sectionIndex) {
   const group = lessons[selectedLesson].groups[selectedGroup];
   if (Array.isArray(group.keys)) {
     currentWords = [];
-    currentSequence = [...group.sections[sectionIndex]];
+    currentSequence = createRandomizedKeySequence(
+      group.keys,
+      selectedLesson,
+      selectedGroup,
+      sectionIndex
+    );
+  } else if (group.sentencePractice) {
+    currentWords = createRandomizedSentencePrompt(
+      selectedLesson,
+      selectedGroup
+    );
+    currentSequence = buildTypingSequence(currentWords);
   } else {
     // Build a shuffled prompt from this level's vocabulary. The section index
     // still controls progress, while the prompt changes whenever it is loaded.
@@ -1217,6 +1429,7 @@ function loadLessonSection(sectionIndex) {
   // A new section starts at the first character with clean feedback/statistics.
   currentStep = 0;
   fallingKeyStartTime = millis();
+  keyBubbleAnimationKey = "";
   feedback = "";
   feedbackType = "";
   feedbackUntil = 0;
@@ -1600,8 +1813,144 @@ function drawCurrentWord() {
   textStyle(NORMAL);
 }
 
-/** Draw a piano-style playfield with one falling tile and tappable piano keys. */
+/** Show a complete sentence with character-by-character typing feedback. */
+function drawCurrentSentence() {
+  const palette = getAppearancePalette();
+  const sentence = currentSequence;
+  textSize(30);
+  textStyle(BOLD);
+  const characterWidths = sentence.map(character => textWidth(character));
+  const sentenceWidth = characterWidths.reduce(
+    (total, width) => total + width,
+    0
+  );
+  let x = CANVAS_W / 2 - sentenceWidth / 2;
+
+  for (let i = 0; i < sentence.length; i++) {
+    const character = sentence[i];
+    const characterWidth = characterWidths[i];
+    fill(
+      i < currentStep
+        ? palette.completed
+        : i === currentStep
+          ? palette.accent
+          : palette.text
+    );
+    text(character, x + characterWidth / 2, 207);
+
+    if (i === currentStep) {
+      stroke(palette.accent);
+      strokeWeight(3);
+      line(x, 232, x + characterWidth, 232);
+      noStroke();
+    }
+
+    x += characterWidth;
+  }
+
+  textStyle(NORMAL);
+}
+
+/** Draw the final-section playfield as one vertical lane with a press box. */
 function drawFallingKey() {
+  const palette = getAppearancePalette();
+  const group = lessons[selectedLesson].groups[selectedGroup];
+  const centerX = CANVAS_W / 2;
+  const laneX = centerX - 135;
+  const laneY = 160;
+  const laneWidth = 270;
+  const laneHeight = 300;
+  const targetBox = {
+    x: centerX - 110,
+    y: 378,
+    w: 220,
+    h: 82
+  };
+  const tileWidth = 128;
+  const tileHeight = 54;
+  const startY = 185;
+  const landedY = targetBox.y + targetBox.h / 2;
+  const elapsed = Math.max(0, millis() - fallingKeyStartTime);
+  const fallProgress = Math.min(1, elapsed / FALLING_KEY_DURATION_MS);
+  const easedProgress = fallProgress < 0.5
+    ? 4 * Math.pow(fallProgress, 3)
+    : 1 - Math.pow(-2 * fallProgress + 2, 3) / 2;
+  const keyY = startY + (landedY - startY) * easedProgress;
+  const targetKey = currentSequence[currentStep];
+  const tileColor = COLOR_THEMES[selectedColorTheme].contrastAccent;
+  const laneTint = color(tileColor);
+  laneTint.setAlpha(highContrastEnabled ? 24 : 18);
+
+  fill(palette.secondaryText);
+  textSize(16);
+  textStyle(BOLD);
+  text(
+    "SECTION " + (selectedSection + 1) + " OF " +
+      group.sections.length + "    ·    PRESS EACH KEY WHEN IT REACHES THE BOX",
+    centerX,
+    134
+  );
+  textStyle(NORMAL);
+
+  const landed = isFallingKeyReady();
+  noStroke();
+  fill(laneTint);
+  rect(laneX, laneY, laneWidth, laneHeight, 34);
+  stroke(palette.border);
+  strokeWeight(2);
+  noFill();
+  rect(laneX, laneY, laneWidth, laneHeight, 34);
+
+  stroke(palette.border);
+  strokeWeight(2);
+  line(centerX, laneY + 28, centerX, targetBox.y - 43);
+  noStroke();
+  fill(palette.border);
+  triangle(
+    centerX - 9, targetBox.y - 50,
+    centerX + 9, targetBox.y - 50,
+    centerX, targetBox.y - 34
+  );
+
+  fill(highContrastEnabled ? palette.card : "#FFFFFF");
+  stroke(landed ? palette.accent : palette.border);
+  strokeWeight(landed ? 4 : 2);
+  rect(targetBox.x, targetBox.y, targetBox.w, targetBox.h, 18);
+  noStroke();
+  fill(palette.secondaryText);
+  textSize(12);
+  textStyle(BOLD);
+  text(landed ? "PRESS THE KEY" : "DROP ZONE", centerX, targetBox.y - 15);
+  textStyle(NORMAL);
+
+  if (landed) {
+    hitboxes.push({
+      x: targetBox.x,
+      y: targetBox.y,
+      w: targetBox.w,
+      h: targetBox.h,
+      action: "answerKey",
+      data: targetKey
+    });
+  }
+
+  noStroke();
+  fill(0, 0, 0, landed ? 35 : 16);
+  ellipse(centerX, targetBox.y + targetBox.h + 4, tileWidth * 0.86, 13);
+  fill(highContrastEnabled ? palette.accent : tileColor);
+  stroke(highContrastEnabled ? palette.border : "#E8F4FF");
+  strokeWeight(2);
+  rect(centerX - tileWidth / 2, keyY - tileHeight / 2, tileWidth, tileHeight, 16);
+  noStroke();
+  fill("#17324D");
+  textSize(targetKey === " " ? 17 : 30);
+  textStyle(BOLD);
+  text(targetKey === " " ? "SPACE" : targetKey.toUpperCase(), centerX, keyY);
+  textStyle(NORMAL);
+}
+
+/** Draw the first two key-drill sections as a row of tappable keys. */
+function drawStandardKeyPractice() {
   const palette = getAppearancePalette();
   const group = lessons[selectedLesson].groups[selectedGroup];
   const keys = group.keys;
@@ -1609,107 +1958,31 @@ function drawFallingKey() {
   const laneWidth = keys.length === 4 ? 174 : 220;
   const totalWidth = keys.length * laneWidth + (keys.length - 1) * laneGap;
   const left = (CANVAS_W - totalWidth) / 2;
-  const groundY = 405;
-  const keyButtonY = 423;
-  const keyButtonHeight = 48;
-  const tileWidth = Math.min(112, laneWidth * 0.64);
-  const tileHeight = 58;
-  const startY = 163 + tileHeight / 2;
-  const landedY = groundY - tileHeight / 2 - 3;
-  const elapsed = Math.max(0, millis() - fallingKeyStartTime);
-  const fallProgress = Math.min(1, elapsed / 1350);
-  const easedProgress = 1 - Math.pow(1 - fallProgress, 3);
-  const keyY = startY + (landedY - startY) * easedProgress;
   const targetKey = currentSequence[currentStep];
-  const laneIndex = keys.indexOf(targetKey);
-  const tileColor = COLOR_THEMES[selectedColorTheme].contrastAccent;
-  const laneTint = color(tileColor);
-  laneTint.setAlpha(highContrastEnabled ? 24 : 18);
-
-  for (let i = 0; i < keys.length; i++) {
-    const laneX = left + i * (laneWidth + laneGap);
-    noStroke();
-    fill(laneTint);
-    rect(laneX, 164, laneWidth, groundY - 164);
-
-    if (i > 0) {
-      stroke(palette.border);
-      strokeWeight(1.5);
-      line(laneX - laneGap / 2, 164, laneX - laneGap / 2, groundY - 2);
-    }
-
-    drawButton(
-      laneX + 8,
-      keyButtonY,
-      laneWidth - 16,
-      keyButtonHeight,
-      keys[i] === " " ? "SPACE" : keys[i].toUpperCase(),
-      "answerKey",
-      {
-        data: keys[i],
-        bg: keys[i] === targetKey
-          ? highContrastEnabled ? palette.accent : tileColor
-          : palette.card,
-        fg: keys[i] === targetKey ? "#17324D" : palette.text,
-        border: highContrastEnabled ? palette.border : "#7890A7",
-        size: keys[i] === " " ? 17 : 23,
-        radius: 9
-      }
-    );
-  }
-
-  stroke(tileColor);
-  strokeWeight(4);
-  line(left - 10, groundY, left + totalWidth + 10, groundY);
 
   fill(palette.secondaryText);
   textSize(16);
   textStyle(BOLD);
   text(
     "SECTION " + (selectedSection + 1) + " OF " +
-      group.sections.length + "    ·    TYPE OR TAP THE FALLING KEY",
+      group.sections.length + "    ·    TYPE OR TAP THE HIGHLIGHTED KEY",
     640,
     134
   );
   textStyle(NORMAL);
 
-  const targetX = left + laneIndex * (laneWidth + laneGap) +
-    laneWidth / 2;
-  const landed = fallProgress >= 1;
-  noStroke();
-  fill(0, 0, 0, landed ? 45 : 20);
-  ellipse(
-    targetX,
-    groundY + 4,
-    tileWidth * (landed ? 0.95 : 0.65),
-    12
-  );
-  fill(highContrastEnabled ? palette.accent : tileColor);
-  noStroke();
-  rect(
-    targetX - tileWidth / 2,
-    keyY - tileHeight / 2 + 5,
-    tileWidth,
-    tileHeight,
-    13
-  );
-  fill(tileColor);
-  stroke(highContrastEnabled ? palette.border : "#E8F4FF");
-  strokeWeight(2);
-  rect(
-    targetX - tileWidth / 2,
-    keyY - tileHeight / 2,
-    tileWidth,
-    tileHeight,
-    13
-  );
-
-  noStroke();
-  fill("#17324D");
-  textSize(targetKey === " " ? 17 : 30);
-  textStyle(BOLD);
-  text(targetKey === " " ? "SPACE" : targetKey.toUpperCase(), targetX, keyY);
-  textStyle(NORMAL);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    drawKeyBubble(
+      key,
+      left + i * (laneWidth + laneGap),
+      235,
+      laneWidth,
+      122,
+      key === targetKey,
+      key === " "
+    );
+  }
 }
 
 // --------------------------------------------------
@@ -1719,7 +1992,11 @@ function drawFallingKey() {
 /** Render practice/test prompts, keyboard, feedback, progress, and navigation. */
 function drawExerciseScreen() {
   const palette = getAppearancePalette();
-  const pianoMode = isKeyDrillLesson();
+  const keyDrillMode = isKeyDrillLesson();
+  const fallingMode = isFallingKeysLesson();
+  const sentencePractice = !testMode &&
+    !keyDrillMode &&
+    lessons[selectedLesson].groups[selectedGroup].sentencePractice === true;
   // Expire temporary feedback by comparing p5's elapsed time with its deadline.
   if (feedbackUntil > 0 && millis() >= feedbackUntil) {
     feedback = "";
@@ -1730,8 +2007,8 @@ function drawExerciseScreen() {
   drawHeader(
     testMode
       ? "Typing Test"
-      : pianoMode
-        ? "Piano Keys"
+      : keyDrillMode
+        ? fallingMode ? "Falling Keys" : "Key Practice"
         : "Typing Practice"
   );
 
@@ -1740,6 +2017,9 @@ function drawExerciseScreen() {
   // If all keys have been completed, show completion.
   if (currentStep >= currentSequence.length) {
     currentScreen = "complete";
+    if (!testMode && completionAnimationStart === 0) {
+      startCompletionCelebration();
+    }
     return;
   }
 
@@ -1776,8 +2056,12 @@ function drawExerciseScreen() {
       128
     );
     drawTestPassage();
-  } else if (pianoMode) {
-    drawFallingKey();
+  } else if (keyDrillMode) {
+    if (fallingMode) {
+      drawFallingKey();
+    } else {
+      drawStandardKeyPractice();
+    }
   } else {
     fill(palette.card);
     stroke(promptBorder);
@@ -1788,27 +2072,37 @@ function drawExerciseScreen() {
     fill(palette.secondaryText);
     textSize(19);
     text(
-      target === " "
-        ? "Press SPACE between words:"
-        : "Section " + (selectedSection + 1) + " of " +
+      sentencePractice
+        ? "Section " + (selectedSection + 1) + " of " +
           lessons[selectedLesson].groups[selectedGroup].sections.length +
-          "  ·  Type the words:",
+          "  ·  Type the sentence:"
+        : target === " "
+          ? "Press SPACE between words:"
+          : "Section " + (selectedSection + 1) + " of " +
+            lessons[selectedLesson].groups[selectedGroup].sections.length +
+            "  ·  Type the words:",
       640,
       151
     );
-    drawCurrentWord();
+    if (sentencePractice) {
+      drawCurrentSentence();
+    } else {
+      drawCurrentWord();
+    }
     noStroke();
     fill(palette.secondaryText);
     textSize(13);
     text(
-      "Word order changes each time · Match case and punctuation",
+      sentencePractice
+        ? "Type the sentence in order · Match case and punctuation"
+        : "Word order changes each time · Match case and punctuation",
       640,
       247
     );
   }
 
   // This label reminds learners whether capital letters must match exactly.
-  if (!pianoMode) {
+  if (!keyDrillMode) {
     fill(palette.panel);
     stroke(palette.secondaryText);
     strokeWeight(1);
@@ -1822,7 +2116,7 @@ function drawExerciseScreen() {
   }
 
   // Draw the virtual keys and register their clickable areas.
-  if (!pianoMode) drawVirtualKeyboard();
+  if (!keyDrillMode) drawVirtualKeyboard();
 
   // Feedback has a slight horizontal shake on errors; the same offset is used
   // for both its background and text so they stay visually aligned.
@@ -1853,7 +2147,7 @@ function drawExerciseScreen() {
     rect(350 + feedbackOffset, feedbackY - 19, 580, 38, 12);
   }
 
-  if (!testMode && !pianoMode && currentScreen === "exercise") {
+  if (!testMode && !keyDrillMode && currentScreen === "exercise") {
     fill(palette.secondaryText);
     textSize(13);
     text(
@@ -1927,7 +2221,9 @@ function drawExerciseScreen() {
     text(
       (isKeyDrillLesson()
         ? "Keys: " + currentStep + " / " + currentSequence.length
-        : "Words: " + currentWords.length) +
+        : sentencePractice
+          ? "Characters: " + currentStep + " / " + currentSequence.length
+          : "Words: " + currentWords.length) +
       "  |  Sections done: " + completedSectionCount + " / " +
       lessons[selectedLesson].groups[selectedGroup].sections.length +
       "  |  Mistakes: " + lessonMistakes +
@@ -1957,7 +2253,9 @@ function drawExerciseScreen() {
       ? "Restart Passage"
       : isKeyDrillLesson()
         ? "Try This Line Again"
-        : "Try This Word Again",
+        : sentencePractice
+          ? "Try This Sentence Again"
+          : "Try This Word Again",
     "tryAgain",
     {
       bg: "#FFFFFF",
@@ -2012,6 +2310,24 @@ function answerKey(pressedKey) {
   const comparisonKey = isKeyDrillLesson()
     ? normalizedKey.toLowerCase()
     : normalizedKey;
+  if (
+    isFallingKeysLesson() &&
+    !isFallingKeyReady()
+  ) {
+    feedback = "Wait for the key to reach the box.";
+    feedbackType = "good";
+    feedbackUntil = millis() + 700;
+    return;
+  }
+
+  if (isKeyDrillLesson() && !isFallingKeysLesson()) {
+    const keys = lessons[selectedLesson].groups[selectedGroup].keys;
+    keyBubbleAnimationKey = keys.includes(comparisonKey)
+      ? comparisonKey
+      : expectedKey;
+    keyBubbleAnimationStart = millis();
+    keyBubbleAnimationCorrect = comparisonKey === expectedKey;
+  }
   // Shift affects one virtual-key press only, whether the answer was right or wrong.
   virtualShift = false;
 
@@ -2030,6 +2346,7 @@ function answerKey(pressedKey) {
       if (!testMode) {
         completedLevels[selectedLesson][selectedGroup][selectedSection] = true;
         saveCompletedLevels();
+        startCompletionCelebration();
       }
       currentScreen = "complete";
     } else {
@@ -2076,6 +2393,56 @@ function answerKey(pressedKey) {
 // 12. COMPLETION SCREEN
 // --------------------------------------------------
 
+/** Start or replay the badge animation and its short particle burst. */
+function startCompletionCelebration() {
+  completionAnimationStart = millis();
+  completionParticles = [];
+
+  const particleColors = ["#F0F34D", "#75B957", "#6688E8", "#E58D7D"];
+  for (let i = 0; i < 32; i++) {
+    const angle = (TWO_PI * i) / 32 + random(-0.12, 0.12);
+    const speed = random(0.07, 0.16);
+    completionParticles.push({
+      angle,
+      speed,
+      size: random(5, 10),
+      rotation: random(TWO_PI),
+      spin: random(-0.008, 0.008),
+      color: random(particleColors)
+    });
+  }
+}
+
+/** Draw the short-lived confetti burst from the completion badge. */
+function drawCompletionParticles() {
+  const elapsed = millis() - completionAnimationStart;
+  const lifetime = 2200;
+
+  for (const particle of completionParticles) {
+    const progress = elapsed / lifetime;
+    if (progress < 0 || progress >= 1) continue;
+
+    const distance = particle.speed * elapsed;
+    const x = 640 + Math.cos(particle.angle) * distance;
+    const y = 192 + Math.sin(particle.angle) * distance +
+      0.00022 * elapsed * elapsed;
+    const particleColor = color(particle.color);
+    particleColor.setAlpha(255 * (1 - progress));
+
+    push();
+    translate(x, y);
+    rotate(particle.rotation + particle.spin * elapsed);
+    noStroke();
+    fill(particleColor);
+    rect(-particle.size / 2, -particle.size / 2, particle.size, particle.size, 2);
+    pop();
+  }
+
+  if (elapsed >= lifetime) {
+    completionParticles = [];
+  }
+}
+
 /** Show section-level celebration and offer the next section or a replay. */
 function drawCompleteScreen() {
   const palette = getAppearancePalette();
@@ -2084,6 +2451,10 @@ function drawCompleteScreen() {
   if (testMode) {
     drawTestCompleteScreen();
     return;
+  }
+
+  if (completionAnimationStart === 0) {
+    startCompletionCelebration();
   }
 
   drawHeader("Lesson Complete");
@@ -2103,39 +2474,88 @@ function drawCompleteScreen() {
   strokeWeight(2);
   rect(250, 135, 780, 475, 32);
 
+  drawCompletionParticles();
+
+  const bannerX = 640;
+  const bannerY = 192;
+  const bannerHovered = mouseX >= bannerX - 205 &&
+    mouseX <= bannerX + 205 &&
+    mouseY >= bannerY - 45 &&
+    mouseY <= bannerY + 45;
+  cursor(bannerHovered ? HAND : ARROW);
+  const animationTime = millis() - completionAnimationStart;
+  const bannerPulse = 1 + Math.sin(animationTime / 210) * 0.025;
+  const bannerColors = [
+    palette.accent,
+    "#E58D7D",
+    "#75B957",
+    "#D9A21B",
+    "#6688E8",
+    "#E58D7D",
+    palette.accent,
+    "#75B957",
+    "#D9A21B",
+    "#6688E8",
+    palette.accent
+  ];
+  const celebrationText = "YOU DID IT!";
+
+  push();
+  translate(bannerX, bannerY);
+  rotate(bannerHovered ? Math.sin(animationTime / 100) * 0.018 : 0);
+  scale(bannerHovered ? 1.035 : bannerPulse);
+
   noStroke();
-  fill("#F0F34D");
-  ellipse(640, 205, 76, 76);
+  fill(highContrastEnabled ? palette.border : "#DCE6F2");
+  rect(-205, -42, 410, 84, 26);
+  fill(highContrastEnabled ? palette.card : "#FFFFFF");
+  rect(-199, -47, 398, 84, 26);
 
-  // Place ten small celebration dots evenly around the badge.
-  for (let i = 0; i < 10; i++) {
-    const angle = (TWO_PI * i) / 10;
-    const colorIndex = i % 3;
-    fill(
-      colorIndex === 0
-        ? "#75B957"
-        : colorIndex === 1
-          ? "#6688E8"
-          : "#E58D7D"
-    );
-    ellipse(
-      640 + Math.cos(angle) * 62,
-      205 + Math.sin(angle) * 62,
-      9,
-      9
-    );
-  }
-
-  fill("#664E00");
-  textSize(46);
+  textSize(38);
   textStyle(BOLD);
-  text("★", 640, 205);
+  textAlign(LEFT, CENTER);
+  const characterWidths = [...celebrationText].map(character =>
+    textWidth(character)
+  );
+  const totalTextWidth = characterWidths.reduce(
+    (total, width) => total + width,
+    0
+  );
+  let characterX = -totalTextWidth / 2;
+
+  for (let i = 0; i < celebrationText.length; i++) {
+    const character = celebrationText[i];
+    const characterWidth = characterWidths[i];
+    const bounce = Math.sin(animationTime / 125 - i * 0.58) *
+      (bannerHovered ? 9 : 5);
+    fill(character === " " ? palette.text : bannerColors[i]);
+    textSize(38);
+    text(character, characterX, bounce);
+    characterX += characterWidth;
+  }
+  textAlign(CENTER, CENTER);
+  textStyle(NORMAL);
+  pop();
+
+  hitboxes.push({
+    x: bannerX - 205,
+    y: bannerY - 45,
+    w: 410,
+    h: 90,
+    action: "celebrate"
+  });
+
+  noStroke();
+  fill(palette.secondaryText);
+  textSize(12);
+  textStyle(BOLD);
+  text("CLICK TO CELEBRATE AGAIN", bannerX, 252);
   textStyle(NORMAL);
 
   fill(palette.accent);
   textSize(40);
   textStyle(BOLD);
-  text(allSectionsComplete ? "Level Complete!" : "Section Complete!", 640, 270);
+  text(allSectionsComplete ? "Level Complete!" : "Section Complete!", 640, 308);
   textStyle(NORMAL);
 
   fill(palette.text);
@@ -2146,7 +2566,7 @@ function drawCompleteScreen() {
       : "Section " + sectionNumber + " of " + group.sections.length +
         " is complete. Keep the momentum going!",
     640,
-    317
+    348
   );
 
   textSize(16);
@@ -2154,13 +2574,13 @@ function drawCompleteScreen() {
     "Sections complete: " +
     completedSections.filter(Boolean).length + " / " + group.sections.length,
     640,
-    363
+    385
   );
 
   // Show completion for every section in this level.
   drawProgressBar(
     390,
-    388,
+    408,
     500,
     22,
     group.sections.length,
@@ -2424,6 +2844,10 @@ function handleAction(action, data) {
       answerKey(data);
       break;
 
+    case "celebrate":
+      startCompletionCelebration();
+      break;
+
     case "toggleShift":
       // Shift feedback is temporary, and answerKey consumes the state on a key.
       virtualShift = !virtualShift;
@@ -2454,11 +2878,11 @@ function handleAction(action, data) {
         // Start a new run with a different passage from the shuffled bag.
         startTest();
       } else if (isKeyDrillLesson()) {
-        currentStep = 0;
-        fallingKeyStartTime = millis();
-        feedback = "";
-        feedbackType = "";
-        feedbackUntil = 0;
+        loadLessonSection(selectedSection);
+      } else if (
+        lessons[selectedLesson].groups[selectedGroup].sentencePractice
+      ) {
+        loadLessonSection(selectedSection);
       } else {
         // For a lesson, rewind only to the beginning of the current word.
         currentStep = currentSequence.lastIndexOf(" ", currentStep - 1) + 1;
