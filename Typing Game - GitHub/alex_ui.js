@@ -35,6 +35,7 @@ const typingKeySound = new Audio(
   "./Game Sounds/Assets/mixkit-single-key-type-2533.wav"
 );
 typingKeySound.preload = "auto";
+let wrongKeyAudioContext = null;
 // Enable input as soon as the tile fits inside the press box, before it settles.
 const FALLING_KEY_READY_FRACTION = 0.76;
 const APPEARANCE_STORAGE_KEY = "typingGameAppearance";
@@ -2375,6 +2376,7 @@ function answerKey(pressedKey) {
     }
   } else {
     // Wrong input leaves currentStep unchanged so the same target can be retried.
+    playWrongKeySound();
     feedbackType = "bad";
     feedbackUntil = millis() + 850;
     correctStreak = 0;
@@ -2395,6 +2397,47 @@ function answerKey(pressedKey) {
         ". You can do it!";
     }
   }
+}
+
+/** Play a short, soft tone to distinguish incorrect input from key clicks. */
+function playWrongKeySound() {
+  const AudioContextConstructor =
+    window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) {
+    console.error("Web Audio is unavailable; unable to play the wrong-key sound.");
+    return;
+  }
+
+  if (!wrongKeyAudioContext) {
+    wrongKeyAudioContext = new AudioContextConstructor();
+  }
+
+  const context = wrongKeyAudioContext;
+  const playTone = () => {
+    const oscillator = context.createOscillator();
+    const volume = context.createGain();
+    const startTime = context.currentTime;
+    const endTime = startTime + 0.12;
+
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(360, startTime);
+    oscillator.frequency.exponentialRampToValueAtTime(240, endTime);
+    volume.gain.setValueAtTime(0.1, startTime);
+    volume.gain.exponentialRampToValueAtTime(0.001, endTime);
+    oscillator.connect(volume);
+    volume.connect(context.destination);
+    oscillator.start(startTime);
+    oscillator.stop(endTime);
+  };
+
+  if (context.state === "suspended") {
+    context.resume().then(playTone).catch((error) => {
+      console.error("Unable to start audio for the wrong-key sound.", error);
+    });
+    return;
+  }
+
+  playTone();
 }
 
 // --------------------------------------------------
