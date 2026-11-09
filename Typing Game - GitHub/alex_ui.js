@@ -53,7 +53,6 @@ const completionMusicSources = new Set();
 let backgroundMusicStarting = false;
 let backgroundMusicBlocked = false;
 let backgroundMusicGeneration = 0;
-let backgroundMusicDuckTimer = null;
 // Enable input as soon as the tile fits inside the press box, before it settles.
 const FALLING_KEY_READY_FRACTION = 0.76;
 const APPEARANCE_STORAGE_KEY = "typingGameAppearance";
@@ -2442,8 +2441,6 @@ function playWrongKeySound() {
     return;
   }
 
-  duckBackgroundMusicForKeySound();
-
   const playTone = () => {
     const oscillator = context.createOscillator();
     const volume = context.createGain();
@@ -2513,8 +2510,6 @@ function playTypingKeySound() {
     typingKeySoundGain.connect(context.destination);
   }
 
-  duckBackgroundMusicForKeySound();
-
   if (context.state === "suspended") {
     context.resume().catch((error) => {
       console.error("Unable to start game audio.", error);
@@ -2557,27 +2552,6 @@ function playGeneratedTypingKeySound(context) {
   };
 }
 
-/** Lower the background track briefly so typing feedback stays audible. */
-function duckBackgroundMusicForKeySound() {
-  if (backgroundMusicAudio.paused) {
-    return;
-  }
-
-  if (backgroundMusicDuckTimer !== null) {
-    window.clearTimeout(backgroundMusicDuckTimer);
-  }
-  backgroundMusicAudio.volume = 0.18;
-  backgroundMusicDuckTimer = window.setTimeout(() => {
-    backgroundMusicDuckTimer = null;
-    if (
-      !backgroundMusicAudio.paused &&
-      !(currentScreen === "complete" && !testMode)
-    ) {
-      backgroundMusicAudio.volume = 0.58;
-    }
-  }, 240);
-}
-
 /** Start an upbeat generated melody while the lesson congratulations screen is open. */
 function startCompletionMusic() {
   if (completionMusicTimer !== null || completionMusicStarting) {
@@ -2604,7 +2578,7 @@ function startCompletionMusic() {
     completionMusicStarting = false;
     completionMusicNextTime = context.currentTime + 0.1;
     scheduleCompletionMusicLoop();
-    const loopDurationMs = (60 / 108) * 16 * 1000;
+    const loopDurationMs = (60 / 112) * 16 * 1000;
     completionMusicTimer = window.setInterval(
       scheduleCompletionMusicLoop,
       loopDurationMs - 100
@@ -2630,7 +2604,7 @@ function scheduleCompletionMusicLoop() {
     return;
   }
 
-  const beat = 60 / 108;
+  const beat = 60 / 112;
   const loopStart = Math.max(
     context.currentTime + 0.1,
     completionMusicNextTime
@@ -2660,16 +2634,23 @@ function scheduleCompletionMusicLoop() {
     scheduleCompletionNote(
       melody[index],
       loopStart + beat * index,
-      beat * 0.68,
-      0.075,
+      beat * 0.72,
+      0.065,
       "triangle"
+    );
+    scheduleCompletionNote(
+      melody[index] * 2,
+      loopStart + beat * index,
+      beat * 0.5,
+      0.012,
+      "sine"
     );
     if (fills[index]) {
       scheduleCompletionNote(
         fills[index],
         loopStart + beat * (index + 0.5),
         beat * 0.32,
-        0.026,
+        0.021,
         "sine"
       );
     }
@@ -2687,12 +2668,23 @@ function scheduleCompletionMusicLoop() {
   for (let bar = 0; bar < chords.length; bar++) {
     scheduleCompletionImpact(loopStart + beat * bar * 4);
     scheduleCompletionImpact(loopStart + beat * (bar * 4 + 2));
+    const chord = chords[bar];
+    for (let step = 0; step < 8; step++) {
+      const arpNote = chord[(step + bar) % chord.length];
+      scheduleCompletionNote(
+        arpNote * 2,
+        loopStart + beat * bar * 4 + beat * step * 0.5,
+        beat * 0.38,
+        0.014,
+        "triangle"
+      );
+    }
     for (const frequency of chords[bar]) {
       scheduleCompletionNote(
         frequency,
         loopStart + beat * bar * 4,
         beat * 3.8,
-        0.021,
+        0.018,
         "sine"
       );
     }
@@ -2778,10 +2770,10 @@ function startBackgroundMusic() {
   const playback = backgroundMusicAudio.play();
   if (playback) {
     playback.then(() => {
-      if (
-        generation !== backgroundMusicGeneration ||
-        (currentScreen === "complete" && !testMode)
-      ) {
+      if (generation !== backgroundMusicGeneration) {
+        return;
+      }
+      if (currentScreen === "complete" && !testMode) {
         stopBackgroundMusic();
         return;
       }
@@ -2806,10 +2798,6 @@ function stopBackgroundMusic() {
 
   backgroundMusicGeneration++;
   backgroundMusicStarting = false;
-  if (backgroundMusicDuckTimer !== null) {
-    window.clearTimeout(backgroundMusicDuckTimer);
-    backgroundMusicDuckTimer = null;
-  }
   backgroundMusicAudio.pause();
   backgroundMusicAudio.currentTime = 0;
   backgroundMusicAudio.volume = 0.58;
