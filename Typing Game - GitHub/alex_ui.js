@@ -31,6 +31,10 @@
 const CANVAS_W = 1280;
 const CANVAS_H = 670;
 const FALLING_KEY_DURATION_MS = 850;
+const typingKeySound = new Audio(
+  "./Game Sounds/Assets/mixkit-single-key-type-2533.wav"
+);
+typingKeySound.preload = "auto";
 // Enable input as soon as the tile fits inside the press box, before it settles.
 const FALLING_KEY_READY_FRACTION = 0.76;
 const APPEARANCE_STORAGE_KEY = "typingGameAppearance";
@@ -2333,6 +2337,10 @@ function answerKey(pressedKey) {
 
   if (comparisonKey === expectedKey) {
     // Correct input advances exactly one character and updates the streak.
+    typingKeySound.currentTime = 0;
+    typingKeySound.play().catch((error) => {
+      console.error("Unable to play the typing key sound.", error);
+    });
     currentStep++;
     if (isFallingKeysLesson()) fallingKeyStartTime = millis();
     correctStreak++;
