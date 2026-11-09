@@ -33,18 +33,18 @@ function preload() {
   // =============================
   // coin location && size
   // =============================
-  pennySize = [730, 250, 80, 80]; // x, y, width, height
-  nickelSize = [730, 350, 90, 90];
-  dimeSize = [850, 250, 70, 70];
-  quarterSize = [850, 350, 110, 110];
+  pennySize = [365, 457, 80, 80]; // x, y, width, height
+  nickelSize = [500, 452, 90, 90];
+  dimeSize = [645, 462, 70, 70];
+  quarterSize = [800, 442, 110, 110];
 
   // =============================
   // coin slot locations
   // =============================
-  pennySlot = [250, 200, 150, 120];
-  nickelSlot = [400, 200, 150, 120];
-  dimeSlot = [250, 320, 150, 120];
-  quarterSlot = [400, 320, 150, 120];
+  pennySlot = [64, 270, 220, 145];
+  nickelSlot = [354, 270, 220, 145];
+  dimeSlot = [644, 270, 220, 145];
+  quarterSlot = [934, 270, 220, 145];
 
   // =============================
   // dragging variables
@@ -65,18 +65,6 @@ function setup() {
 }
 
 function draw() {
-  background(130,130,121); // Background color
-  fill(94, 158, 227); // Header color
-  rect(35,0,1200,84); // Header rectangle
-  rect(35,84,1200,670-84,84); // Main body rectangle
-  fill(79,73,73); // Title background color
-  rect(475,10,300,60); // Title background rectangle
-  rect(1000, 200, 170, 50); // Progress title rectangle
-
-  // =============================
-  // PROGRESS BAR
-  // =============================
-  
   let coinsInSlots = 0;
   if (pennyInSlot) {
     coinsInSlots++;
@@ -91,60 +79,118 @@ function draw() {
     coinsInSlots++;
   }
 
-  let progressWidth = (coinsInSlots / 4) * 170; // Calculate width of progress bar based on coins in slots
-  
-  // filled progress bar
-  fill(255,0,0); // Progress bar color
-  rect(1000, 260, 170 ,20, 10); // Filled progress bar
+  let progressWidth = (coinsInSlots / 4) * 640;
 
-  fill(0,200,0);
-  rect(1000, 260, progressWidth ,20, 10); // Filled progress bar
+  background(234, 242, 250);
+  noStroke();
 
-  
+  // Header
+  fill(38, 58, 82);
+  rect(31, 21, 1218, 74, 12);
+  fill(190, 213, 240);
+  rect(33, 23, 1214, 70, 10);
+  fill(222, 234, 248);
+  rect(35, 25, 1210, 12, 8, 8, 0, 0);
 
-  // =============================
-  // COIN SLOTS
-  // =============================
-  fill(255, 200, 50);
-  stroke(0);
-  strokeWeight(2);
+  fill(62, 82, 108);
+  textFont('Arial');
+  textAlign(LEFT, CENTER);
+  textStyle(BOLD);
+  textSize(17);
+  text('COIN SORTING', 65, 58);
+  fill(27, 52, 81);
+  textAlign(CENTER, CENTER);
+  textSize(28);
+  text('Sorting Practice', 640, 58);
+  fill(62, 82, 108);
+  textAlign(RIGHT, CENTER);
+  textSize(15);
+  text('ROUND 1', 1215, 58);
 
-  // penny slot
-  rect(pennySlot[0], pennySlot[1], pennySlot[2], pennySlot[3]);
-  // nickel slot
-  rect(nickelSlot[0], nickelSlot[1], nickelSlot[2], nickelSlot[3]);
-  // dime slot
-  rect(dimeSlot[0], dimeSlot[1], dimeSlot[2], dimeSlot[3]);
-  // quarter slot
-  rect(quarterSlot[0], quarterSlot[1], quarterSlot[2], quarterSlot[3]);
+  // Main practice card
+  fill(255, 255, 255);
+  rect(34, 111, 1212, 529, 14);
+  fill(86, 111, 143);
+  textAlign(CENTER, CENTER);
+  textSize(16);
+  textStyle(BOLD);
+  text('DRAG EACH COIN INTO ITS MATCHING BOX', 640, 165);
+  fill(137, 157, 180);
+  textSize(13);
+  textStyle(NORMAL);
+  text('Match the value on each coin to the amount shown below', 640, 189);
 
-  fill(0);
-  textSize(20);
-  strokeWeight(1); 
-  text("0.01", pennySlot[0]+30, pennySlot[1]+70);
-  text("0.05", nickelSlot[0]+30, nickelSlot[1]+70);
-  text("0.10", dimeSlot[0]+30, dimeSlot[1]+70);
-  text("0.25", quarterSlot[0]+30, quarterSlot[1]+70);
+  drawCoinSlot(pennySlot, 'PENNY', '1 CENT', color(193, 111, 75));
+  drawCoinSlot(nickelSlot, 'NICKEL', '5 CENTS', color(114, 132, 151));
+  drawCoinSlot(dimeSlot, 'DIME', '10 CENTS', color(90, 145, 190));
+  drawCoinSlot(quarterSlot, 'QUARTER', '25 CENTS', color(91, 159, 129));
 
-  image(pennyImage, pennySize[0], pennySize[1], pennySize[2], pennySize[3]); // (x, y, width height)
+  fill(91, 113, 139);
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(13);
+  text('YOUR COINS', 640, 439);
+
+  image(pennyImage, pennySize[0], pennySize[1], pennySize[2], pennySize[3]);
   image(nickelImage, nickelSize[0], nickelSize[1], nickelSize[2], nickelSize[3]);
   image(dimeImage, dimeSize[0], dimeSize[1], dimeSize[2], dimeSize[3]);
   image(quarterImage, quarterSize[0], quarterSize[1], quarterSize[2], quarterSize[3]);
 
-  // =============================
-  // TITLE
-  // =============================
-  strokeWeight(3);
-  textFont('Comic Sans Ms');
-  textSize(35);
-  fill(255,255,255);
-  text('Sorting Coins', 510, 55);
-  textSize(25);
-  text('Progress', 1035, 235);
-  text('Losses', 1045, 435)
+  // Progress
+  fill(91, 113, 139);
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(13);
+  text('SORTING PROGRESS', 640, 578);
+  noStroke();
+  fill(222, 231, 241);
+  rect(320, 591, 640, 14, 7);
+  fill(53, 145, 94);
+  rect(320, 591, progressWidth, 14, 7);
+  fill(91, 113, 139);
+  textStyle(NORMAL);
+  textSize(13);
+  text(coinsInSlots + ' / 4 coins in boxes     •     Missed drops: ' + losses, 640, 620);
+}
 
-  text("#  " + losses, 1050, 480);
+function drawCoinSlot(slot, name, value, accent) {
+  let centerX = slot[0] + slot[2] / 2;
+  let centerY = slot[1] + slot[3] / 2;
 
+  noStroke();
+  fill(215, 225, 237, 110);
+  rect(slot[0] + 3, slot[1] + 5, slot[2], slot[3], 12);
+  fill(247, 250, 254);
+  stroke(205, 217, 232);
+  strokeWeight(1.5);
+  rect(slot[0], slot[1], slot[2], slot[3], 12);
+
+  noStroke();
+  fill(accent);
+  rect(slot[0] + 12, slot[1] + 11, 5, 26, 2);
+  textAlign(LEFT, CENTER);
+  textStyle(BOLD);
+  textSize(14);
+  fill(49, 69, 94);
+  text(name, slot[0] + 27, slot[1] + 24);
+  textAlign(RIGHT, CENTER);
+  textStyle(NORMAL);
+  textSize(12);
+  fill(103, 123, 149);
+  text(value, slot[0] + slot[2] - 14, slot[1] + 24);
+
+  noFill();
+  stroke(216, 226, 238);
+  strokeWeight(2);
+  ellipse(centerX, centerY, 72, 72);
+  noStroke();
+  fill(232, 239, 247);
+  ellipse(centerX, centerY, 56, 56);
+  fill(142, 160, 181);
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(11);
+  text('DROP', centerX, centerY);
 }
 
   function mousePressed() {
