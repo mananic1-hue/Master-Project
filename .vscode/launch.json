@@ -17,7 +17,7 @@
             "name": "Launch Maze Game",
             "url": "http://localhost:5500/Maze%20Game%20-%20Github/index.html",
             "webRoot": "${workspaceFolder}"
-        }
+        },
         {
             "type": "chrome",
             "request": "launch",
