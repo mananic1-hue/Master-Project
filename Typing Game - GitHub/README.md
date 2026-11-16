@@ -28,7 +28,12 @@ familiar. Turn on **High contrast** for a deep, theme-tinted background, bright
 text, clearer outlines, and a brighter accent version of the selected theme.
 Contrast mode keeps amber completion and coral error cues, so feedback does not
 depend on distinguishing red from green. These choices are saved in the current
-browser.
+browser. The Style screen also lets you choose and preview the bundled Classic
+key sound, a generated Soft thock, or a generated Bright pop; the generated
+sounds use varied, layered clicks. Use the settings gear beside Home to adjust
+background music volume and screen brightness with sliders. These settings are
+saved in the current browser. The congratulations screen uses a warm plucked
+melody with a lightly swung accompaniment and a subtle echo.
 Typing Code and the typing test are case-sensitive and include punctuation.
 Key drills accept either letter case. Use Shift for capital letters; the
 on-screen keyboard also includes punctuation keys. The Test button opens a
