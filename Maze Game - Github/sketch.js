@@ -235,6 +235,39 @@ function mouseInCircle(radius) {
  
 }
 function mousePressed() {
+  function mousePressed() {
+
+  // =========================
+  // HOME BUTTON
+  // =========================
+  if (
+    mouseX >= 1135 &&
+    mouseX <= 1210 &&
+    mouseY >= 8 &&
+    mouseY <= 78
+  ) {
+    gameStarted = false;
+    death = false;
+    exit = false;
+    dragging = false;
+    deathCounter = 0;
+    deathSoundPlayed = false;
+    victorySoundPlayed = false;
+    resetPosition();
+    return;
+  }
+
+  // Your existing code continues below
+  if (death){
+    let d = dist(mouseX, mouseY, 520, 410);
+    if (d < 36) {
+      death = false; 
+      deathSoundPlayed = false;
+      resetPosition(); 
+    }
+    return;
+  }
+}
   if (death){
     let d = dist(mouseX, mouseY, 520, 410);
     if (d < 36) {
