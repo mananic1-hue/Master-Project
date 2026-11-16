@@ -26,20 +26,21 @@ function setup() {
 }
 
 function draw() {
-  background(130, 130, 121);
+   background(232, 240, 248);
+
+  drawHeader();
 
   // =========================
   // MAIN BLUE BACKGROUND
   // =========================
-  fill(94, 158, 227);
-  stroke(70);
+  fill(244, 248, 252);
+  stroke(210, 220, 230);
   strokeWeight(1);
 
-  // Top header
-  rect(35, 0, 1200, 84);
+  
 
   // Main rounded game area
-  rect(35, 80, 1200, 570, 84);
+  rect(35, 95, 1200, 570, 20);
 
 
   // =========================
@@ -606,6 +607,32 @@ function mazeLayout() {
   // Upper Right wall near exit
   walls.push([710, 140, 25, 75]);
 
+}
+
+function drawHeader() {
+  let x = 5;
+  let y = 5;
+  let w = 1265;
+  let h = 75;
+
+  // Gradient
+  for (let i = 0; i < w; i++) {
+    let amount = i / w;
+
+    let leftColor = color(210, 225, 243);
+    let rightColor = color(140, 180, 225);
+
+    let c = lerpColor(leftColor, rightColor, amount);
+
+    stroke(c);
+    line(x + i, y, x + i, y + h);
+  }
+
+  // Border
+  noFill();
+  stroke(50);
+  strokeWeight(2);
+  rect(x, y, w, h);
 }
 
 
