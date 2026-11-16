@@ -35,6 +35,24 @@ const typingKeySound = new Audio(
   "./Game Sounds/Assets/mixkit-single-key-type-2533.wav"
 );
 typingKeySound.preload = "auto";
+const backgroundMusicAudio = new Audio(
+  "./Game Sounds/Assets/royaltyfreesongs-crimson-horizon-286315.mp3"
+);
+backgroundMusicAudio.loop = true;
+backgroundMusicAudio.preload = "auto";
+backgroundMusicAudio.volume = 0.58;
+let gameAudioContext = null;
+let typingKeySoundSource = null;
+let typingKeySoundGain = null;
+let completionMusicTimer = null;
+let completionMusicStarting = false;
+let completionMusicGeneration = 0;
+let completionMusicNextTime = 0;
+let completionMusicStartAfter = 0;
+const completionMusicSources = new Set();
+let backgroundMusicStarting = false;
+let backgroundMusicBlocked = false;
+let backgroundMusicGeneration = 0;
 // Enable input as soon as the tile fits inside the press box, before it settles.
 const FALLING_KEY_READY_FRACTION = 0.76;
 const APPEARANCE_STORAGE_KEY = "typingGameAppearance";
@@ -776,6 +794,25 @@ function draw() {
   // Buttons are re-created while drawing; discard last frame's locations so
   // clicks always match the controls currently visible on the active screen.
   hitboxes = [];
+  if (currentScreen === "complete" && !testMode) {
+    stopBackgroundMusic();
+    if (
+      completionMusicTimer === null &&
+      !completionMusicStarting &&
+      completionMusicSources.size === 0
+    ) {
+      startCompletionMusic();
+    }
+  } else {
+    if (
+      completionMusicTimer !== null ||
+      completionMusicStarting ||
+      completionMusicSources.size > 0
+    ) {
+      stopCompletionMusic();
+    }
+    startBackgroundMusic();
+  }
 
   const palette = getAppearancePalette();
   document.body.style.backgroundColor = palette.page;
@@ -2337,10 +2374,7 @@ function answerKey(pressedKey) {
 
   if (comparisonKey === expectedKey) {
     // Correct input advances exactly one character and updates the streak.
-    typingKeySound.currentTime = 0;
-    typingKeySound.play().catch((error) => {
-      console.error("Unable to play the typing key sound.", error);
-    });
+    playTypingKeySound();
     currentStep++;
     if (isFallingKeysLesson()) fallingKeyStartTime = millis();
     correctStreak++;
@@ -2355,6 +2389,7 @@ function answerKey(pressedKey) {
         completedLevels[selectedLesson][selectedGroup][selectedSection] = true;
         saveCompletedLevels();
         startCompletionCelebration();
+        completionMusicStartAfter = performance.now() + 300;
       }
       currentScreen = "complete";
     } else {
@@ -2375,6 +2410,7 @@ function answerKey(pressedKey) {
     }
   } else {
     // Wrong input leaves currentStep unchanged so the same target can be retried.
+    playWrongKeySound();
     feedbackType = "bad";
     feedbackUntil = millis() + 850;
     correctStreak = 0;
@@ -2395,6 +2431,376 @@ function answerKey(pressedKey) {
         ". You can do it!";
     }
   }
+}
+
+/** Play a short, buzzy tone to make incorrect input easy to notice. */
+function playWrongKeySound() {
+  const context = getGameAudioContext();
+  if (!context) {
+    console.error("Web Audio is unavailable; unable to play the wrong-key sound.");
+    return;
+  }
+
+  const playTone = () => {
+    const oscillator = context.createOscillator();
+    const volume = context.createGain();
+    const startTime = context.currentTime;
+    const endTime = startTime + 0.14;
+
+    oscillator.type = "square";
+    oscillator.frequency.setValueAtTime(320, startTime);
+    oscillator.frequency.exponentialRampToValueAtTime(190, endTime);
+    volume.gain.setValueAtTime(0.115, startTime);
+    volume.gain.exponentialRampToValueAtTime(0.001, endTime);
+    oscillator.connect(volume);
+    volume.connect(context.destination);
+    oscillator.start(startTime);
+    oscillator.stop(endTime);
+  };
+
+  if (context.state === "suspended") {
+    context.resume().then(playTone).catch((error) => {
+      console.error("Unable to start audio for the wrong-key sound.", error);
+    });
+    return;
+  }
+
+  playTone();
+}
+
+function getGameAudioContext() {
+  const AudioContextConstructor =
+    window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) {
+    return null;
+  }
+
+  if (!gameAudioContext) {
+    gameAudioContext = new AudioContextConstructor();
+  }
+  return gameAudioContext;
+}
+
+/** Warm and soften the mechanical key sample for a smoother, lubricated feel. */
+function playTypingKeySound() {
+  const context = getGameAudioContext();
+  if (!context) {
+    typingKeySound.currentTime = 0;
+    typingKeySound.play().catch((error) => {
+      console.error("Unable to play the typing key sound.", error);
+    });
+    return;
+  }
+
+  if (!typingKeySoundSource) {
+    typingKeySoundSource = context.createMediaElementSource(typingKeySound);
+    const warmth = context.createBiquadFilter();
+    const softener = context.createBiquadFilter();
+    warmth.type = "lowshelf";
+    warmth.frequency.value = 230;
+    warmth.gain.value = 3.5;
+    softener.type = "lowpass";
+    softener.frequency.value = 6500;
+    softener.Q.value = 0.7;
+    typingKeySoundGain = context.createGain();
+    typingKeySoundGain.gain.value = 1.5;
+    typingKeySoundSource.connect(warmth);
+    warmth.connect(softener);
+    softener.connect(typingKeySoundGain);
+    typingKeySoundGain.connect(context.destination);
+  }
+
+  if (context.state === "suspended") {
+    context.resume().catch((error) => {
+      console.error("Unable to start game audio.", error);
+    });
+  }
+
+  typingKeySound.playbackRate = 0.94;
+  typingKeySound.currentTime = 0;
+  typingKeySound.play().catch((error) => {
+    console.error("Unable to play the typing key sound.", error);
+    playGeneratedTypingKeySound(context);
+  });
+}
+
+/** Use a short, soft thock if the bundled mechanical-key sample cannot play. */
+function playGeneratedTypingKeySound(context) {
+  const oscillator = context.createOscillator();
+  const warmth = context.createBiquadFilter();
+  const volume = context.createGain();
+  const startTime = context.currentTime;
+  const endTime = startTime + 0.065;
+
+  oscillator.type = "triangle";
+  oscillator.frequency.setValueAtTime(190, startTime);
+  oscillator.frequency.exponentialRampToValueAtTime(105, endTime);
+  warmth.type = "lowpass";
+  warmth.frequency.setValueAtTime(1500, startTime);
+  volume.gain.setValueAtTime(0.001, startTime);
+  volume.gain.linearRampToValueAtTime(0.12, startTime + 0.005);
+  volume.gain.exponentialRampToValueAtTime(0.001, endTime);
+  oscillator.connect(warmth);
+  warmth.connect(volume);
+  volume.connect(context.destination);
+  oscillator.start(startTime);
+  oscillator.stop(endTime);
+  oscillator.onended = () => {
+    oscillator.disconnect();
+    warmth.disconnect();
+    volume.disconnect();
+  };
+}
+
+/** Start an upbeat generated melody while the lesson congratulations screen is open. */
+function startCompletionMusic() {
+  if (completionMusicTimer !== null || completionMusicStarting) {
+    return;
+  }
+
+  const context = getGameAudioContext();
+  if (!context) {
+    console.error("Web Audio is unavailable; unable to play completion music.");
+    return;
+  }
+  if (performance.now() < completionMusicStartAfter) {
+    return;
+  }
+
+  completionMusicStarting = true;
+  const generation = completionMusicGeneration;
+  const beginMusic = () => {
+    if (generation !== completionMusicGeneration || testMode) {
+      completionMusicStarting = false;
+      return;
+    }
+
+    completionMusicStarting = false;
+    completionMusicNextTime = context.currentTime + 0.1;
+    scheduleCompletionMusicLoop();
+    const loopDurationMs = (60 / 112) * 16 * 1000;
+    completionMusicTimer = window.setInterval(
+      scheduleCompletionMusicLoop,
+      loopDurationMs - 100
+    );
+  };
+
+  if (context.state === "suspended") {
+    context.resume().then(beginMusic).catch((error) => {
+      if (generation === completionMusicGeneration) {
+        completionMusicStarting = false;
+        console.error("Unable to start completion music.", error);
+      }
+    });
+  } else {
+    beginMusic();
+  }
+}
+
+/** Schedule a four-bar celebratory tune with a melody, bass, and harmony. */
+function scheduleCompletionMusicLoop() {
+  const context = gameAudioContext;
+  if (!context || context.state !== "running") {
+    return;
+  }
+
+  const beat = 60 / 112;
+  const loopStart = Math.max(
+    context.currentTime + 0.1,
+    completionMusicNextTime
+  );
+  completionMusicNextTime = loopStart + beat * 16;
+  const melody = [
+    523.25, 659.25, 783.99, 659.25,
+    698.46, 783.99, 880, 783.99,
+    783.99, 880, 1046.5, 987.77,
+    880, 783.99, 698.46, 523.25
+  ];
+  const chords = [
+    [261.63, 329.63, 392, 493.88],
+    [261.63, 349.23, 392, 523.25],
+    [196, 246.94, 293.66, 392],
+    [174.61, 261.63, 349.23, 440]
+  ];
+  const bass = [130.81, 174.61, 98, 87.31];
+  const fills = [
+    0, 783.99, 0, 659.25,
+    0, 880, 0, 698.46,
+    0, 987.77, 0, 783.99,
+    0, 1046.5, 0, 783.99
+  ];
+
+  for (let index = 0; index < melody.length; index++) {
+    scheduleCompletionNote(
+      melody[index],
+      loopStart + beat * index,
+      beat * 0.72,
+      0.065,
+      "triangle"
+    );
+    scheduleCompletionNote(
+      melody[index] * 2,
+      loopStart + beat * index,
+      beat * 0.5,
+      0.012,
+      "sine"
+    );
+    if (fills[index]) {
+      scheduleCompletionNote(
+        fills[index],
+        loopStart + beat * (index + 0.5),
+        beat * 0.32,
+        0.021,
+        "sine"
+      );
+    }
+    if (index % 4 === 0) {
+      scheduleCompletionNote(
+        bass[Math.floor(index / 4)],
+        loopStart + beat * index,
+        beat * 3.7,
+        0.035,
+        "sine"
+      );
+    }
+  }
+
+  for (let bar = 0; bar < chords.length; bar++) {
+    scheduleCompletionImpact(loopStart + beat * bar * 4);
+    scheduleCompletionImpact(loopStart + beat * (bar * 4 + 2));
+    const chord = chords[bar];
+    for (let step = 0; step < 8; step++) {
+      const arpNote = chord[(step + bar) % chord.length];
+      scheduleCompletionNote(
+        arpNote * 2,
+        loopStart + beat * bar * 4 + beat * step * 0.5,
+        beat * 0.38,
+        0.014,
+        "triangle"
+      );
+    }
+    for (const frequency of chords[bar]) {
+      scheduleCompletionNote(
+        frequency,
+        loopStart + beat * bar * 4,
+        beat * 3.8,
+        0.018,
+        "sine"
+      );
+    }
+  }
+}
+
+function scheduleCompletionImpact(startTime) {
+  const oscillator = gameAudioContext.createOscillator();
+  const volume = gameAudioContext.createGain();
+  const endTime = startTime + 0.42;
+
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(92, startTime);
+  oscillator.frequency.exponentialRampToValueAtTime(38, startTime + 0.28);
+  volume.gain.setValueAtTime(0.001, startTime);
+  volume.gain.linearRampToValueAtTime(0.13, startTime + 0.008);
+  volume.gain.exponentialRampToValueAtTime(0.001, endTime);
+  oscillator.connect(volume);
+  volume.connect(gameAudioContext.destination);
+  oscillator.onended = () => {
+    completionMusicSources.delete(oscillator);
+    oscillator.disconnect();
+    volume.disconnect();
+  };
+  completionMusicSources.add(oscillator);
+  oscillator.start(startTime);
+  oscillator.stop(endTime);
+}
+
+function scheduleCompletionNote(frequency, startTime, duration, volumeLevel, type) {
+  const oscillator = gameAudioContext.createOscillator();
+  const volume = gameAudioContext.createGain();
+  const attackEnd = startTime + Math.min(0.12, duration * 0.3);
+  const releaseStart = startTime + duration * 0.72;
+  const endTime = startTime + duration;
+
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(frequency, startTime);
+  volume.gain.setValueAtTime(0.001, startTime);
+  volume.gain.linearRampToValueAtTime(volumeLevel, attackEnd);
+  volume.gain.setValueAtTime(volumeLevel, releaseStart);
+  volume.gain.exponentialRampToValueAtTime(0.001, endTime);
+  oscillator.connect(volume);
+  volume.connect(gameAudioContext.destination);
+  oscillator.onended = () => {
+    completionMusicSources.delete(oscillator);
+    oscillator.disconnect();
+    volume.disconnect();
+  };
+  completionMusicSources.add(oscillator);
+  oscillator.start(startTime);
+  oscillator.stop(endTime);
+}
+
+/** Stop the celebration score and any notes already scheduled. */
+function stopCompletionMusic() {
+  completionMusicGeneration++;
+  completionMusicStarting = false;
+  if (completionMusicTimer !== null) {
+    window.clearInterval(completionMusicTimer);
+    completionMusicTimer = null;
+  }
+  completionMusicNextTime = 0;
+  completionMusicStartAfter = 0;
+
+  for (const oscillator of completionMusicSources) {
+    oscillator.stop();
+  }
+  completionMusicSources.clear();
+}
+
+/** Play the provided background track throughout the typing game. */
+function startBackgroundMusic() {
+  if (backgroundMusicStarting || backgroundMusicBlocked ||
+      !backgroundMusicAudio.paused ||
+      (currentScreen === "complete" && !testMode)) {
+    return;
+  }
+
+  backgroundMusicStarting = true;
+  const generation = backgroundMusicGeneration;
+  backgroundMusicAudio.currentTime = 0;
+  const playback = backgroundMusicAudio.play();
+  if (playback) {
+    playback.then(() => {
+      if (generation !== backgroundMusicGeneration) {
+        return;
+      }
+      if (currentScreen === "complete" && !testMode) {
+        stopBackgroundMusic();
+        return;
+      }
+      backgroundMusicStarting = false;
+    }).catch((error) => {
+      if (generation === backgroundMusicGeneration) {
+        backgroundMusicStarting = false;
+        backgroundMusicBlocked = true;
+        console.error("Unable to play the background music.", error);
+      }
+    });
+  } else {
+    backgroundMusicStarting = false;
+  }
+}
+
+/** Stop and rewind the background track before congratulations music starts. */
+function stopBackgroundMusic() {
+  if (backgroundMusicAudio.paused && !backgroundMusicStarting) {
+    return;
+  }
+
+  backgroundMusicGeneration++;
+  backgroundMusicStarting = false;
+  backgroundMusicAudio.pause();
+  backgroundMusicAudio.currentTime = 0;
+  backgroundMusicAudio.volume = 0.58;
 }
 
 // --------------------------------------------------
