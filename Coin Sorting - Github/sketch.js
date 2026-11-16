@@ -5,6 +5,7 @@ let quarterImage;
 let fiftyCentImage;
 let dollarCoinImage;
 let victorySound;
+let confetti = [];
 
 let stageNumber = 1;
 let stageCoins = [];
@@ -31,6 +32,17 @@ function preload() {
 function setup() {
   createCanvas(canvasWidth, canvasHeight);
   textFont('Arial');
+  confetti = Array.from({ length: 60 }, () => ({
+    x: random(width),
+    y: random(height),
+    speed: random(1.5, 4),
+    drift: random(-1, 1),
+    size: random(5, 10),
+    rotation: random(TWO_PI),
+    rotationSpeed: random(-0.08, 0.08),
+    color: random(['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6']),
+    isRound: random() < 0.3
+  }));
   victorySound.onended(() => {
     if (screen === 'celebrating') {
       screen = 'victory';
@@ -45,13 +57,17 @@ function draw() {
   drawGame();
 
   if (screen === 'celebrating') {
-    drawMessage('Great job!', 'You sorted every coin. Enjoy your victory cheer!', []);
+    drawMessage('Congratulations! 😊', '', []);
   } else if (screen === 'victory') {
     drawVictoryScreen();
   } else if (screen === 'comingSoon') {
     drawMessage('More stages coming soon!', 'You can restart this stage or come back when the next one is ready.', [
       { label: 'Back', x: 520, action: 'back' }
     ]);
+  }
+
+  if (screen === 'celebrating' || screen === 'victory') {
+    drawConfetti();
   }
 }
 
@@ -158,12 +174,12 @@ function drawCoinSlot(slot, index) {
   rect(slot.x + 12, slot.y + 11, 5, 26, 2);
   textAlign(LEFT, CENTER);
   textStyle(BOLD);
-  textSize(14);
+  textSize(slot.width < 200 ? 11 : 14);
   fill(49, 69, 94);
   text(slot.name, slot.x + 27, slot.y + 24);
   textAlign(RIGHT, CENTER);
   textStyle(NORMAL);
-  textSize(12);
+  textSize(slot.width < 200 ? 10 : 12);
   fill(103, 123, 149);
   text(slot.value, slot.x + slot.width - 14, slot.y + 24);
 
@@ -204,18 +220,26 @@ function loadStage(number) {
     }
     : {
       slots: [
+        { name: 'PENNY', value: '1 CENT', accent: '#c16f4b' },
+        { name: 'NICKEL', value: '5 CENTS', accent: '#728497' },
+        { name: 'DIME', value: '10 CENTS', accent: '#5a91be' },
+        { name: 'QUARTER', value: '25 CENTS', accent: '#5b9f81' },
         { name: '50 CENT COIN', value: '50 CENTS', accent: '#5a91be' },
         { name: '1 DOLLAR COIN', value: '1 DOLLAR', accent: '#5b9f81' }
       ],
       coins: [
+        { name: 'Penny', image: pennyImage, width: 80, height: 80, x: 0, y: 457 },
+        { name: 'Nickel', image: nickelImage, width: 90, height: 90, x: 0, y: 452 },
+        { name: 'Dime', image: dimeImage, width: 70, height: 70, x: 0, y: 462 },
+        { name: 'Quarter', image: quarterImage, width: 110, height: 110, x: 0, y: 442 },
         { name: '50 Cent Coin', image: fiftyCentImage, width: 100, height: 100, x: 440, y: 452 },
         { name: '1 Dollar Coin', image: dollarCoinImage, width: 100, height: 100, x: 740, y: 452 }
       ]
     };
 
-  let slotWidth = 220;
+  let slotWidth = definitions.slots.length > 4 ? 185 : 220;
   let slotHeight = 145;
-  let slotGap = 70;
+  let slotGap = definitions.slots.length > 4 ? 20 : 70;
   let totalSlotWidth = definitions.slots.length * slotWidth + (definitions.slots.length - 1) * slotGap;
   let firstSlotX = (width - totalSlotWidth) / 2;
 
@@ -226,13 +250,19 @@ function loadStage(number) {
     width: slotWidth,
     height: slotHeight
   }));
-  stageCoins = definitions.coins.map((coin, index) => ({
-    ...coin,
-    startX: coin.x,
-    startY: coin.y,
-    sorted: false,
-    correctSlot: index
-  }));
+  stageCoins = definitions.coins.map((coin, index) => {
+    let x = definitions.coins.length > 4
+      ? stageSlots[index].x + (stageSlots[index].width - coin.width) / 2
+      : coin.x;
+    return {
+      ...coin,
+      x,
+      startX: x,
+      startY: coin.y,
+      sorted: false,
+      correctSlot: index
+    };
+  });
 }
 
 function mousePressed() {
@@ -336,6 +366,36 @@ function drawVictoryScreen() {
   ]);
 }
 
+function drawConfetti() {
+  noStroke();
+  for (let piece of confetti) {
+    piece.y += piece.speed;
+    piece.x = (piece.x + piece.drift + width) % width;
+    piece.rotation += piece.rotationSpeed;
+    if (piece.y > height + piece.size) {
+      piece.y = -piece.size;
+      piece.x = random(width);
+    }
+
+    if (piece.x > 300 && piece.x < 980 && piece.y > 190 && piece.y < 480) {
+      continue;
+    }
+
+    push();
+    translate(piece.x, piece.y);
+    rotate(piece.rotation);
+    fill(piece.color);
+    if (piece.isRound) {
+      ellipse(0, 0, piece.size, piece.size);
+    } else {
+      rectMode(CENTER);
+      rect(0, 0, piece.size, piece.size * 0.55);
+      rectMode(CORNER);
+    }
+    pop();
+  }
+}
+
 function drawMessage(title, message, buttons) {
   noStroke();
   fill(20, 38, 58, 125);
@@ -349,10 +409,12 @@ function drawMessage(title, message, buttons) {
   textSize(30);
   text(title, 640, 263);
 
-  fill(91, 113, 139);
-  textStyle(NORMAL);
-  textSize(16);
-  text(message, 640, 315);
+  if (message) {
+    fill(91, 113, 139);
+    textStyle(NORMAL);
+    textSize(16);
+    text(message, 640, 315);
+  }
 
   for (let i = 0; i < buttons.length; i++) {
     let button = buttons[i];
