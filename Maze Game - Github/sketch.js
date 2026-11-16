@@ -20,7 +20,7 @@ function preload() {
   victorySound = loadSound("assets/Victory.mp3");
 }
 function setup() {
-  createCanvas(1280, 670);
+  createCanvas(1280, 670).parent("game-frame");
   mazeLayout();
   
 }
@@ -667,6 +667,5 @@ function drawHeader() {
   strokeWeight(2);
   rect(x, y, w, h);
 }
-
 
 

@@ -774,11 +774,11 @@ function getAppearancePalette() {
 // 3. P5.JS SETUP
 // --------------------------------------------------
 
-/** Initialize saved progress and the fixed-size canvas before the draw loop. */
+/** Initialize saved progress and the fixed-coordinate canvas before the draw loop. */
 function setup() {
   loadCompletedLevels();
   loadAppearanceSettings();
-  createCanvas(CANVAS_W, CANVAS_H);
+  createCanvas(CANVAS_W, CANVAS_H).parent("game-frame");
   // Set a consistent baseline for all later text and rectangle drawing.
   textFont("Trebuchet MS");
   textAlign(CENTER, CENTER);

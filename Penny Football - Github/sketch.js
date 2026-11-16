@@ -17,7 +17,7 @@ let fastForward = false;
 const FF_SPEED = 5; // how many times faster the computer plays
 
 function setup() {
-  createCanvas(1280, 670);
+  createCanvas(1280, 670).parent('game-frame');
   setFormation('player');
   makeSand();
 }
