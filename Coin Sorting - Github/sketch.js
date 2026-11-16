@@ -1,115 +1,122 @@
-let wins = 0;
-let losses = 0;
+let pennyImage;
+let nickelImage;
+let dimeImage;
+let quarterImage;
+let fiftyCentImage;
+let dollarCoinImage;
+let victorySound;
+let confetti = [];
 
-let pennyInSlot = false;
-let nickelInSlot = false;
-let dimeInSlot = false;
-let quarterInSlot = false;
+let stageNumber = 1;
+let stageCoins = [];
+let stageSlots = [];
+let screen = 'playing';
+let missedDrops = 0;
+let draggedCoin = null;
+let dragOffsetX = 0;
+let dragOffsetY = 0;
 
-let pennyCorrect = false;
-let nickelCorrect = false;
-let dimeCorrect = false;
-let quarterCorrect = false;
-
-let pennyDragging = false;
-let nickelDragging = false;
-let dimeDragging = false;
-let quarterDragging = false;
-
-let offsetX = 0;
-let offsetY = 0;
+const canvasWidth = 1280;
+const canvasHeight = 670;
 
 function preload() {
-
-  // =============================
-  // coin images
-  // =============================
-
   pennyImage = loadImage('images/1 cent.png');
   nickelImage = loadImage('images/nickel.png');
   dimeImage = loadImage('images/dime.png');
   quarterImage = loadImage('images/quarter.png');
-
-  // =============================
-  // coin location && size
-  // =============================
-  pennySize = [365, 457, 80, 80]; // x, y, width, height
-  nickelSize = [500, 452, 90, 90];
-  dimeSize = [645, 462, 70, 70];
-  quarterSize = [800, 442, 110, 110];
-
-  // =============================
-  // coin slot locations
-  // =============================
-  pennySlot = [64, 270, 220, 145];
-  nickelSlot = [354, 270, 220, 145];
-  dimeSlot = [644, 270, 220, 145];
-  quarterSlot = [934, 270, 220, 145];
-
-  // =============================
-  // dragging variables
-  // =============================
-  pennyDragging = false; //Is the object being dragged?
-  nickelDragging = false;
-  dimeDragging = false;
-  quarterDragging = false;
-  offsetX = 0; // Mouseclick offset X
-  offsetY = 0; // Mouseclick offset Y
-
+  fiftyCentImage = loadImage('images/50 cents.png');
+  dollarCoinImage = loadImage('images/dollar coin.png');
+  victorySound = loadSound('sound effects/yay victory sound.mp3');
 }
 
-
 function setup() {
-  createCanvas(1280, 670);
-  
+  createCanvas(canvasWidth, canvasHeight);
+  textFont('Arial');
+  confetti = Array.from({ length: 60 }, () => ({
+    x: random(width),
+    y: random(height),
+    speed: random(1.5, 4),
+    drift: random(-1, 1),
+    size: random(5, 10),
+    rotation: random(TWO_PI),
+    rotationSpeed: random(-0.08, 0.08),
+    color: random(['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6']),
+    isRound: random() < 0.3
+  }));
+  victorySound.onended(() => {
+    if (screen === 'celebrating') {
+      screen = 'victory';
+    }
+  });
+  loadStage(1);
 }
 
 function draw() {
-  let coinsInSlots = 0;
-  if (pennyInSlot) {
-    coinsInSlots++;
-  }
-  if (nickelInSlot) {
-    coinsInSlots++;
-  }
-  if (dimeInSlot) {
-    coinsInSlots++;
-  }
-  if (quarterInSlot) {
-    coinsInSlots++;
-  }
-
-  let progressWidth = (coinsInSlots / 4) * 640;
-
   background(234, 242, 250);
-  noStroke();
+  drawHeader();
+  drawGame();
 
-  // Header
-  fill(38, 58, 82);
+  if (screen === 'celebrating') {
+    drawMessage('Congratulations! 😊', '', []);
+  } else if (screen === 'victory') {
+    drawVictoryScreen();
+  } else if (screen === 'comingSoon') {
+    drawMessage('More stages coming soon!', 'You can restart this stage or come back when the next one is ready.', [
+      { label: 'Back', x: 520, action: 'back' }
+    ]);
+  }
+
+  if (screen === 'celebrating' || screen === 'victory') {
+    drawConfetti();
+  }
+}
+
+function drawHeader() {
+  const context = drawingContext;
+  const gradient = context.createLinearGradient(33, 0, 1247, 0);
+  gradient.addColorStop(0, '#c6d9f1');
+  gradient.addColorStop(0.52, '#a9c5e8');
+  gradient.addColorStop(1, '#82a8d7');
+
+  context.save();
+  context.beginPath();
+  context.roundRect(33, 23, 1214, 70, 10);
+  context.fillStyle = gradient;
+  context.fill();
+  context.restore();
+
+  noFill();
+  stroke(38, 58, 82);
+  strokeWeight(1.5);
   rect(31, 21, 1218, 74, 12);
-  fill(190, 213, 240);
-  rect(33, 23, 1214, 70, 10);
-  fill(222, 234, 248);
-  rect(35, 25, 1210, 12, 8, 8, 0, 0);
+  noStroke();
+  fill(255, 255, 255, 48);
+  rect(40, 28, 1200, 8, 4);
 
   fill(62, 82, 108);
-  textFont('Arial');
   textAlign(LEFT, CENTER);
   textStyle(BOLD);
-  textSize(17);
+  textSize(15);
   text('COIN SORTING', 65, 58);
+
   fill(27, 52, 81);
   textAlign(CENTER, CENTER);
   textSize(28);
   text('Sorting Practice', 640, 58);
+
   fill(62, 82, 108);
   textAlign(RIGHT, CENTER);
   textSize(15);
-  text('ROUND 1', 1215, 58);
+  text('STAGE ' + stageNumber, 1215, 58);
+}
 
-  // Main practice card
-  fill(255, 255, 255);
+function drawGame() {
+  let sortedCount = stageCoins.filter((coin) => coin.sorted).length;
+  let progressWidth = (sortedCount / stageCoins.length) * 640;
+
+  fill(255);
   rect(34, 111, 1212, 529, 14);
+
   fill(86, 111, 143);
   textAlign(CENTER, CENTER);
   textSize(16);
@@ -120,10 +127,9 @@ function draw() {
   textStyle(NORMAL);
   text('Match the value on each coin to the amount shown below', 640, 189);
 
-  drawCoinSlot(pennySlot, 'PENNY', '1 CENT', color(193, 111, 75));
-  drawCoinSlot(nickelSlot, 'NICKEL', '5 CENTS', color(114, 132, 151));
-  drawCoinSlot(dimeSlot, 'DIME', '10 CENTS', color(90, 145, 190));
-  drawCoinSlot(quarterSlot, 'QUARTER', '25 CENTS', color(91, 159, 129));
+  for (let i = 0; i < stageSlots.length; i++) {
+    drawCoinSlot(stageSlots[i], i);
+  }
 
   fill(91, 113, 139);
   textAlign(CENTER, CENTER);
@@ -131,14 +137,12 @@ function draw() {
   textSize(13);
   text('YOUR COINS', 640, 439);
 
-  image(pennyImage, pennySize[0], pennySize[1], pennySize[2], pennySize[3]);
-  image(nickelImage, nickelSize[0], nickelSize[1], nickelSize[2], nickelSize[3]);
-  image(dimeImage, dimeSize[0], dimeSize[1], dimeSize[2], dimeSize[3]);
-  image(quarterImage, quarterSize[0], quarterSize[1], quarterSize[2], quarterSize[3]);
+  for (let i = 0; i < stageCoins.length; i++) {
+    let coin = stageCoins[i];
+    image(coin.image, coin.x, coin.y, coin.width, coin.height);
+  }
 
-  // Progress
   fill(91, 113, 139);
-  textAlign(CENTER, CENTER);
   textStyle(BOLD);
   textSize(13);
   text('SORTING PROGRESS', 640, 578);
@@ -150,34 +154,34 @@ function draw() {
   fill(91, 113, 139);
   textStyle(NORMAL);
   textSize(13);
-  text(coinsInSlots + ' / 4 coins in boxes     •     Missed drops: ' + losses, 640, 620);
+  text(sortedCount + ' / ' + stageCoins.length + ' coins in boxes     •     Missed drops: ' + missedDrops, 640, 620);
 }
 
-function drawCoinSlot(slot, name, value, accent) {
-  let centerX = slot[0] + slot[2] / 2;
-  let centerY = slot[1] + slot[3] / 2;
+function drawCoinSlot(slot, index) {
+  let centerX = slot.x + slot.width / 2;
+  let centerY = slot.y + slot.height / 2;
 
   noStroke();
   fill(215, 225, 237, 110);
-  rect(slot[0] + 3, slot[1] + 5, slot[2], slot[3], 12);
+  rect(slot.x + 3, slot.y + 5, slot.width, slot.height, 12);
   fill(247, 250, 254);
   stroke(205, 217, 232);
   strokeWeight(1.5);
-  rect(slot[0], slot[1], slot[2], slot[3], 12);
+  rect(slot.x, slot.y, slot.width, slot.height, 12);
 
   noStroke();
-  fill(accent);
-  rect(slot[0] + 12, slot[1] + 11, 5, 26, 2);
+  fill(slot.accent);
+  rect(slot.x + 12, slot.y + 11, 5, 26, 2);
   textAlign(LEFT, CENTER);
   textStyle(BOLD);
-  textSize(14);
+  textSize(slot.width < 200 ? 11 : 14);
   fill(49, 69, 94);
-  text(name, slot[0] + 27, slot[1] + 24);
+  text(slot.name, slot.x + 27, slot.y + 24);
   textAlign(RIGHT, CENTER);
   textStyle(NORMAL);
-  textSize(12);
+  textSize(slot.width < 200 ? 10 : 12);
   fill(103, 123, 149);
-  text(value, slot[0] + slot[2] - 14, slot[1] + 24);
+  text(slot.value, slot.x + slot.width - 14, slot.y + 24);
 
   noFill();
   stroke(216, 226, 238);
@@ -190,211 +194,250 @@ function drawCoinSlot(slot, name, value, accent) {
   textAlign(CENTER, CENTER);
   textStyle(BOLD);
   textSize(11);
-  text('DROP', centerX, centerY);
+  text(stageCoins.some((coin) => coin.sorted && coin.correctSlot === index) ? 'SORTED' : 'DROP', centerX, centerY);
 }
 
-  function mousePressed() {
-    //Did I click the penny?
+function loadStage(number) {
+  stageNumber = number;
+  screen = 'playing';
+  missedDrops = 0;
+  draggedCoin = null;
 
-  if (
-    mouseX >= pennySize[0] && 
-    mouseX <= pennySize[0] + pennySize[2] && 
-    mouseY >= pennySize[1] && 
-    mouseY <= pennySize[1] + pennySize[3]
-  ) {
-    pennyDragging = true;
+  let definitions = number === 1
+    ? {
+      slots: [
+        { name: 'PENNY', value: '1 CENT', accent: '#c16f4b' },
+        { name: 'NICKEL', value: '5 CENTS', accent: '#728497' },
+        { name: 'DIME', value: '10 CENTS', accent: '#5a91be' },
+        { name: 'QUARTER', value: '25 CENTS', accent: '#5b9f81' }
+      ],
+      coins: [
+        { name: 'Penny', image: pennyImage, width: 80, height: 80, x: 365, y: 457 },
+        { name: 'Nickel', image: nickelImage, width: 90, height: 90, x: 500, y: 452 },
+        { name: 'Dime', image: dimeImage, width: 70, height: 70, x: 645, y: 462 },
+        { name: 'Quarter', image: quarterImage, width: 110, height: 110, x: 800, y: 442 }
+      ]
+    }
+    : {
+      slots: [
+        { name: 'PENNY', value: '1 CENT', accent: '#c16f4b' },
+        { name: 'NICKEL', value: '5 CENTS', accent: '#728497' },
+        { name: 'DIME', value: '10 CENTS', accent: '#5a91be' },
+        { name: 'QUARTER', value: '25 CENTS', accent: '#5b9f81' },
+        { name: '50 CENT COIN', value: '50 CENTS', accent: '#5a91be' },
+        { name: '1 DOLLAR COIN', value: '1 DOLLAR', accent: '#5b9f81' }
+      ],
+      coins: [
+        { name: 'Penny', image: pennyImage, width: 80, height: 80, x: 0, y: 457 },
+        { name: 'Nickel', image: nickelImage, width: 90, height: 90, x: 0, y: 452 },
+        { name: 'Dime', image: dimeImage, width: 70, height: 70, x: 0, y: 462 },
+        { name: 'Quarter', image: quarterImage, width: 110, height: 110, x: 0, y: 442 },
+        { name: '50 Cent Coin', image: fiftyCentImage, width: 100, height: 100, x: 440, y: 452 },
+        { name: '1 Dollar Coin', image: dollarCoinImage, width: 100, height: 100, x: 740, y: 452 }
+      ]
+    };
 
-    //This is supposed to remember where the penny was clicked
-    offsetX = mouseX - pennySize[0];
-    offsetY = mouseY - pennySize[1];
-  } else if (
-    mouseX >= nickelSize[0] && 
-    mouseX <= nickelSize[0] + nickelSize[2] && 
-    mouseY >= nickelSize[1] && 
-    mouseY <= nickelSize[1] + nickelSize[3]
-  ) {
-    nickelDragging = true;
+  let slotWidth = definitions.slots.length > 4 ? 185 : 220;
+  let slotHeight = 145;
+  let slotGap = definitions.slots.length > 4 ? 20 : 70;
+  let totalSlotWidth = definitions.slots.length * slotWidth + (definitions.slots.length - 1) * slotGap;
+  let firstSlotX = (width - totalSlotWidth) / 2;
 
-    //This is supposed to remember where the nickel was clicked
-    offsetX = mouseX - nickelSize[0];
-    offsetY = mouseY - nickelSize[1];
-  } else if (
-    mouseX >= dimeSize[0] && 
-    mouseX <= dimeSize[0] + dimeSize[2] && 
-    mouseY >= dimeSize[1] && 
-    mouseY <= dimeSize[1] + dimeSize[3]
-  ) {
-    dimeDragging = true;
-
-    //This is supposed to remember where the dime was clicked
-    offsetX = mouseX - dimeSize[0];
-    offsetY = mouseY - dimeSize[1];
-  } else if (
-    mouseX >= quarterSize[0] && 
-    mouseX <= quarterSize[0] + quarterSize[2] && 
-    mouseY >= quarterSize[1] && 
-    mouseY <= quarterSize[1] + quarterSize[3]
-  ) {
-    quarterDragging = true;
-
-    //This is supposed to remember where the quarter was clicked
-    offsetX = mouseX - quarterSize[0];
-    offsetY = mouseY - quarterSize[1];
-  }
+  stageSlots = definitions.slots.map((slot, index) => ({
+    ...slot,
+    x: firstSlotX + index * (slotWidth + slotGap),
+    y: 270,
+    width: slotWidth,
+    height: slotHeight
+  }));
+  stageCoins = definitions.coins.map((coin, index) => {
+    let x = definitions.coins.length > 4
+      ? stageSlots[index].x + (stageSlots[index].width - coin.width) / 2
+      : coin.x;
+    return {
+      ...coin,
+      x,
+      startX: x,
+      startY: coin.y,
+      sorted: false,
+      correctSlot: index
+    };
+  });
 }
 
-  function mouseDragged() {
-    // Move the penny while dragging with mouse
-    if (pennyDragging) {
-      pennySize[0] = mouseX - offsetX;
-      pennySize[1] = mouseY - offsetY;
+function mousePressed() {
+  userStartAudio();
+
+  if (screen === 'victory') {
+    if (isPointInButton(mouseX, mouseY, 380, 378, 240, 58)) {
+      loadStage(stageNumber);
+    } else if (isPointInButton(mouseX, mouseY, 660, 378, 240, 58)) {
+      if (stageNumber === 1) {
+        loadStage(2);
+      } else {
+        screen = 'comingSoon';
+      }
     }
-    if (nickelDragging) {
-      nickelSize[0] = mouseX - offsetX;
-      nickelSize[1] = mouseY - offsetY;
-    }
-    if (dimeDragging) {
-      dimeSize[0] = mouseX - offsetX;
-      dimeSize[1] = mouseY - offsetY;
-    }
-    if (quarterDragging) {
-      quarterSize[0] = mouseX - offsetX;
-      quarterSize[1] = mouseY - offsetY;
-    }
+    return;
   }
 
-function snapToSlot(coinSize) {
+  if (screen === 'comingSoon') {
+    if (isPointInButton(mouseX, mouseY, 520, 378, 240, 58)) {
+      screen = 'victory';
+    }
+    return;
+  }
 
-  // Find the center of the coin
-  let coinCenterX = coinSize[0] + coinSize[2] / 2;
-  let coinCenterY = coinSize[1] + coinSize[3] / 2;
+  if (screen !== 'playing') {
+    return;
+  }
 
-  // Put all four slots into one array
-  let slots = [
-    pennySlot,
-    nickelSlot,
-    dimeSlot,
-    quarterSlot
-  ];
-
-  // Check each slot
-  for (let i = 0; i < slots.length; i++) {
-
-    let slot = slots[i];
-    
-     if (
-      coinCenterX >= slot[0] &&
-      coinCenterX <= slot[0] + slot[2] &&
-      coinCenterY >= slot[1] &&
-      coinCenterY <= slot[1] + slot[3]
+  for (let i = stageCoins.length - 1; i >= 0; i--) {
+    let coin = stageCoins[i];
+    if (
+      !coin.sorted &&
+      mouseX >= coin.x &&
+      mouseX <= coin.x + coin.width &&
+      mouseY >= coin.y &&
+      mouseY <= coin.y + coin.height
     ) {
-
-      // Snap coin to center of this slot
-      coinSize[0] =
-        slot[0] + slot[2] / 2 - coinSize[2] / 2;
-
-      coinSize[1] =
-        slot[1] + slot[3] / 2 - coinSize[3] / 2;
-
-      return i;
+      draggedCoin = coin;
+      dragOffsetX = mouseX - coin.x;
+      dragOffsetY = mouseY - coin.y;
+      break;
     }
   }
-  return -1;
 }
 
-  function mouseReleased() {
+function mouseDragged() {
+  if (draggedCoin && screen === 'playing') {
+    draggedCoin.x = mouseX - dragOffsetX;
+    draggedCoin.y = mouseY - dragOffsetY;
+  }
+}
 
-  // =============================
-  // PENNY
-  // =============================
-  if (pennyDragging) {
-
-    let slot = snapToSlot(pennySize);
-
-    // Penny belongs in slot 0
-    if (slot !== -1) {
-      pennyInSlot = true;
-    } else {
-      pennyInSlot = false;
-    }
-
-    if (slot == 0) {
-      if (!pennyCorrect == false) {
-        wins++;
-        pennyCorrect = true;
-      }
-    } else if (slot !== -1) {
-      losses++;
-    }
+function mouseReleased() {
+  if (!draggedCoin || screen !== 'playing') {
+    return;
   }
 
-  if (nickelDragging) {
-
-    let slot = snapToSlot(nickelSize);
-
-    // Nickel belongs in slot 1
-    if (slot !== -1) {
-      nickelInSlot = true;
-    } else {
-      nickelInSlot = false;
+  let coin = draggedCoin;
+  let slotIndex = findSlotAtCoinCenter(coin);
+  if (slotIndex === coin.correctSlot || slotIndex === -1) {
+    if (slotIndex !== coin.correctSlot) {
+      coin.x = coin.startX;
+      coin.y = coin.startY;
     }
-
-    if (slot == 1) {
-      if (!nickelCorrect == false) {
-        wins++;
-        nickelCorrect = true;
-      }
-    } else if (slot !== -1) {
-      losses++;
-    }
+  } else {
+    missedDrops++;
+    coin.x = coin.startX;
+    coin.y = coin.startY;
   }
 
-  if (dimeDragging) {
-
-    let slot = snapToSlot(dimeSize);
-
-    // Dime belongs in slot 2
-    if (slot !== -1) {
-      dimeInSlot = true;
-    } else {
-      dimeInSlot = false;
-    }
-
-    if (slot == 2) {
-      if (!dimeCorrect == false) {
-        wins++;
-        dimeCorrect = true;
-      }
-    } else if (slot !== -1) {
-      losses++;
-    }
+  if (slotIndex === coin.correctSlot) {
+    coin.sorted = true;
+    let slot = stageSlots[slotIndex];
+    coin.x = slot.x + (slot.width - coin.width) / 2;
+    coin.y = slot.y + (slot.height - coin.height) / 2;
   }
 
-  if (quarterDragging) {
+  draggedCoin = null;
+  if (stageCoins.every((item) => item.sorted)) {
+    screen = 'celebrating';
+    victorySound.play();
+  }
+}
 
-    let slot = snapToSlot(quarterSize);
+function findSlotAtCoinCenter(coin) {
+  let centerX = coin.x + coin.width / 2;
+  let centerY = coin.y + coin.height / 2;
+  return stageSlots.findIndex((slot) =>
+    centerX >= slot.x &&
+    centerX <= slot.x + slot.width &&
+    centerY >= slot.y &&
+    centerY <= slot.y + slot.height
+  );
+}
 
-    // Quarter belongs in slot 3
-    if (slot !== -1) {
-      quarterInSlot = true;
+function drawVictoryScreen() {
+  drawMessage('Stage ' + stageNumber + ' complete!', 'You sorted every coin correctly!', [
+    { label: 'Restart Stage', x: 380 },
+    { label: 'Next Stage', x: 660 }
+  ]);
+}
+
+function drawConfetti() {
+  noStroke();
+  for (let piece of confetti) {
+    piece.y += piece.speed;
+    piece.x = (piece.x + piece.drift + width) % width;
+    piece.rotation += piece.rotationSpeed;
+    if (piece.y > height + piece.size) {
+      piece.y = -piece.size;
+      piece.x = random(width);
+    }
+
+    if (piece.x > 300 && piece.x < 980 && piece.y > 190 && piece.y < 480) {
+      continue;
+    }
+
+    push();
+    translate(piece.x, piece.y);
+    rotate(piece.rotation);
+    fill(piece.color);
+    if (piece.isRound) {
+      ellipse(0, 0, piece.size, piece.size);
     } else {
-      quarterInSlot = false;
+      rectMode(CENTER);
+      rect(0, 0, piece.size, piece.size * 0.55);
+      rectMode(CORNER);
     }
+    pop();
+  }
+}
 
-    if (slot == 3) {
-      if (!quarterCorrect == false) {
-        wins++;
-        quarterCorrect = true;
-      }
-    } else if (slot !== -1) {
-      losses++;
-    }
+function drawMessage(title, message, buttons) {
+  noStroke();
+  fill(20, 38, 58, 125);
+  rect(0, 0, width, height);
+
+  fill(255);
+  rect(300, 190, 680, 290, 18);
+  fill(38, 58, 82);
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(30);
+  text(title, 640, 263);
+
+  if (message) {
+    fill(91, 113, 139);
+    textStyle(NORMAL);
+    textSize(16);
+    text(message, 640, 315);
   }
 
+  for (let i = 0; i < buttons.length; i++) {
+    let button = buttons[i];
+    drawButton(button.label, button.x, 378, 240, 58, button.label === 'Next Stage');
+  }
+}
 
-  // Stop dragging
-  pennyDragging = false;
-  nickelDragging = false;
-  dimeDragging = false;
-  quarterDragging = false;
+function drawButton(label, x, y, buttonWidth, buttonHeight, primary) {
+  fill(primary ? color(53, 113, 184) : color(255));
+  stroke(primary ? color(53, 113, 184) : color(160, 177, 197));
+  strokeWeight(1.5);
+  rect(x, y, buttonWidth, buttonHeight, 11);
+  noStroke();
+  fill(primary ? color(255) : color(38, 58, 82));
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(16);
+  text(label, x + buttonWidth / 2, y + buttonHeight / 2);
+}
+
+function isPointInButton(x, y, buttonX, buttonY, buttonWidth, buttonHeight) {
+  return x >= buttonX &&
+    x <= buttonX + buttonWidth &&
+    y >= buttonY &&
+    y <= buttonY + buttonHeight;
 }
