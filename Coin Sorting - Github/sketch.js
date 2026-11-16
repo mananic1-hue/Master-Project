@@ -60,7 +60,7 @@ function preload() {
 
 
 function setup() {
-  createCanvas(1280, 670);
+  createCanvas(1280, 670).parent("game-frame");
   
 }
 
