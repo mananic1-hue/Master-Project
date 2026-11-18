@@ -7,28 +7,13 @@
     <title>Sketch</title>
 
     <link rel="stylesheet" type="text/css" href="style.css">
+    <link rel="stylesheet" type="text/css" href="../home-navigation.css">
 
     <script src="../libraries/p5.min.js"></script>
     <script src="../libraries/p5.sound.min.js"></script>
     <script src="../libraries/quicksettings.js"></script>
     <script src="../libraries/p5.gui.js"></script>
     <script src="https://unpkg.com/p5.collide2d"></script>
-    <style>
-      .home-navigation-link {
-        position: absolute;
-        top: 1.19%;
-        left: 88.67%;
-        z-index: 1;
-        width: 5.86%;
-        height: 10.45%;
-        cursor: pointer;
-      }
-
-      .home-navigation-link:focus-visible {
-        outline: 3px solid #fff;
-        outline-offset: 2px;
-      }
-    </style>
   </head>
 
   <body>
@@ -39,7 +24,11 @@
         href="../index.html"
         aria-label="Return to game selection"
         title="Return to game selection"
-      ></a>
+      >
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V10Z" fill="currentColor"/>
+        </svg>
+      </a>
     </main>
   </body>
 </html>

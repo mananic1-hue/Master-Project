@@ -35,24 +35,33 @@ const typingKeySound = new Audio(
   "./Game Sounds/Assets/mixkit-single-key-type-2533.wav"
 );
 typingKeySound.preload = "auto";
+const BACKGROUND_MUSIC_TRACKS = {
+  launch: "./Game Sounds/Assets/launch.mp3",
+  lesson: "./Game Sounds/Assets/royaltyfreesongs-crimson-horizon-286315.mp3"
+};
+const congratulationsMusicAudio = new Audio(
+  "./Game Sounds/Assets/congratulations.mp3"
+);
+congratulationsMusicAudio.loop = true;
+congratulationsMusicAudio.preload = "auto";
 const backgroundMusicAudio = new Audio(
-  "./Game Sounds/Assets/royaltyfreesongs-crimson-horizon-286315.mp3"
+  BACKGROUND_MUSIC_TRACKS.launch
 );
 backgroundMusicAudio.loop = true;
 backgroundMusicAudio.preload = "auto";
-backgroundMusicAudio.volume = 0.58;
+let musicVolume = 58;
+backgroundMusicAudio.volume = musicVolume / 100;
+congratulationsMusicAudio.volume = musicVolume / 100;
 let gameAudioContext = null;
 let typingKeySoundSource = null;
 let typingKeySoundGain = null;
-let completionMusicTimer = null;
 let completionMusicStarting = false;
 let completionMusicGeneration = 0;
-let completionMusicNextTime = 0;
-let completionMusicStartAfter = 0;
-const completionMusicSources = new Set();
+let completionMusicBlocked = false;
 let backgroundMusicStarting = false;
 let backgroundMusicBlocked = false;
 let backgroundMusicGeneration = 0;
+let activeBackgroundMusicTrack = BACKGROUND_MUSIC_TRACKS.launch;
 // Enable input as soon as the tile fits inside the press box, before it settles.
 const FALLING_KEY_READY_FRACTION = 0.76;
 const APPEARANCE_STORAGE_KEY = "typingGameAppearance";
@@ -143,14 +152,22 @@ const HIGH_CONTRAST_PALETTE = {
   headerEnd: "#463653",
   preview: "#142238"
 };
+const TYPING_SOUND_THEMES = {
+  classic: { label: "Classic key" },
+  soft: { label: "Soft thock" },
+  pop: { label: "Bright pop" }
+};
 
 // These variables are the app's shared state. p5.js calls draw() repeatedly,
 // so changing this state is how input handlers update what the learner sees.
 // currentScreen selects the view draw() renders.
 let currentScreen = "lessons";
 let previousScreen = "lessons";
+let settingsPreviousScreen = "lessons";
 let highContrastEnabled = false;
 let selectedColorTheme = "classic";
+let selectedTypingSound = "classic";
+let brightnessLevel = 100;
 
 // Lesson identity uses an ID; group and section positions are zero-based
 // array indexes (so group 0 is displayed to the learner as Level 1).
@@ -202,6 +219,7 @@ let virtualShift = false;
 // Every frame, drawing helpers add rectangles here for clickable controls.
 // mousePressed() checks these same rectangles against the pointer position.
 let hitboxes = [];
+let activeSlider = null;
 
 // --------------------------------------------------
 // 2. LESSON DATA
@@ -730,6 +748,30 @@ function loadAppearanceSettings() {
     if (Object.prototype.hasOwnProperty.call(COLOR_THEMES, settings.colorTheme)) {
       selectedColorTheme = settings.colorTheme;
     }
+    if (
+      Object.prototype.hasOwnProperty.call(
+        TYPING_SOUND_THEMES,
+        settings.typingSound
+      )
+    ) {
+      selectedTypingSound = settings.typingSound;
+    }
+    if (
+      Number.isFinite(settings.musicVolume) &&
+      settings.musicVolume >= 0 &&
+      settings.musicVolume <= 100
+    ) {
+      musicVolume = settings.musicVolume;
+      backgroundMusicAudio.volume = musicVolume / 100;
+      congratulationsMusicAudio.volume = musicVolume / 100;
+    }
+    if (
+      Number.isFinite(settings.brightnessLevel) &&
+      settings.brightnessLevel >= 40 &&
+      settings.brightnessLevel <= 100
+    ) {
+      brightnessLevel = settings.brightnessLevel;
+    }
   } catch (error) {
     console.error("Unable to load typing-game appearance settings.", error);
   }
@@ -742,7 +784,10 @@ function saveAppearanceSettings() {
       APPEARANCE_STORAGE_KEY,
       JSON.stringify({
         highContrastEnabled,
-        colorTheme: selectedColorTheme
+        colorTheme: selectedColorTheme,
+        typingSound: selectedTypingSound,
+        musicVolume,
+        brightnessLevel
       })
     );
   } catch (error) {
@@ -779,6 +824,7 @@ function setup() {
   loadCompletedLevels();
   loadAppearanceSettings();
   createCanvas(CANVAS_W, CANVAS_H).parent("game-frame");
+  applyDisplayBrightness();
   // Set a consistent baseline for all later text and rectangle drawing.
   textFont("Trebuchet MS");
   textAlign(CENTER, CENTER);
@@ -794,23 +840,11 @@ function draw() {
   // Buttons are re-created while drawing; discard last frame's locations so
   // clicks always match the controls currently visible on the active screen.
   hitboxes = [];
-  if (currentScreen === "complete" && !testMode) {
+  if (currentScreen === "complete") {
     stopBackgroundMusic();
-    if (
-      completionMusicTimer === null &&
-      !completionMusicStarting &&
-      completionMusicSources.size === 0
-    ) {
-      startCompletionMusic();
-    }
+    startCompletionMusic();
   } else {
-    if (
-      completionMusicTimer !== null ||
-      completionMusicStarting ||
-      completionMusicSources.size > 0
-    ) {
-      stopCompletionMusic();
-    }
+    stopCompletionMusic();
     startBackgroundMusic();
   }
 
@@ -828,6 +862,8 @@ function draw() {
     drawCompleteScreen();
   } else if (currentScreen === "appearance") {
     drawAppearanceScreen();
+  } else if (currentScreen === "settings") {
+    drawSettingsScreen();
   }
 }
 
@@ -968,11 +1004,18 @@ function drawHeader(title) {
     }
   );
 
-  if (currentScreen === "lessons" || currentScreen === "appearance") {
+  if (
+    currentScreen === "lessons" ||
+    currentScreen === "appearance" ||
+    currentScreen === "settings"
+  ) {
+    const isBackButton = currentScreen !== "lessons";
     drawButton(
       825, 25, 110, 46,
-      currentScreen === "appearance" ? "BACK" : "STYLE",
-      currentScreen === "appearance" ? "closeAppearance" : "openAppearance",
+      isBackButton ? "BACK" : "STYLE",
+      currentScreen === "settings"
+        ? "closeSettings"
+        : isBackButton ? "closeAppearance" : "openAppearance",
       {
         bg: "#FFFFFF",
         fg: "#111111",
@@ -983,7 +1026,7 @@ function drawHeader(title) {
 
   if (currentScreen === "lessons") {
     drawButton(
-      950, 25, 190, 46,
+      950, 25, 145, 46,
       "RESET PROGRESS",
       "resetProgress",
       {
@@ -1001,6 +1044,20 @@ function drawHeader(title) {
   textStyle(BOLD);
   text(title, 650, 48);
   textStyle(NORMAL);
+
+  if (currentScreen !== "settings") {
+    drawButton(
+      1105, 23, 55, 50,
+      "⚙",
+      "openSettings",
+      {
+        bg: "#AFC5E7",
+        fg: "#111111",
+        size: 29,
+        radius: 4
+      }
+    );
+  }
 
   // Right side: return to the lesson list.
   drawButton(
@@ -1026,7 +1083,7 @@ function drawAppearanceScreen() {
   noStroke();
   fill(palette.text);
   textSize(20);
-  text("Choose a color theme", 640, 155);
+  text("Choose a color theme", 640, 145);
 
   const themeIDs = Object.keys(COLOR_THEMES);
   const themeWidth = 250;
@@ -1050,19 +1107,19 @@ function drawAppearanceScreen() {
         ? theme.contrastCard
         : theme.preview
     );
-    rect(x, 195, 250, 100, 14);
+    rect(x, 175, 250, 88, 14);
     noStroke();
     fill(highContrastEnabled ? theme.contrastAccent : theme.accent);
     textSize(44);
     textStyle(BOLD);
-    text("Aa", x + 125, 245);
+    text("Aa", x + 125, 219);
     textStyle(NORMAL);
 
     drawButton(
       x,
-      315,
+      275,
       250,
-      58,
+      52,
       (selected ? "✓  " : "") + theme.label,
       "setColorTheme",
       {
@@ -1078,9 +1135,9 @@ function drawAppearanceScreen() {
 
   drawButton(
     390,
-    425,
+    350,
     500,
-    70,
+    56,
     "High contrast: " + (highContrastEnabled ? "On" : "Off"),
     "toggleHighContrast",
     {
@@ -1096,10 +1153,121 @@ function drawAppearanceScreen() {
   text(
     "High contrast keeps your theme accent, with amber typed text and coral errors.",
     640,
-    525
+    423
   );
+
+  noStroke();
+  fill(palette.text);
+  textSize(20);
+  text("Choose a typing sound", 640, 463);
+
+  const soundIDs = Object.keys(TYPING_SOUND_THEMES);
+  const soundWidth = 230;
+  const soundGap = 24;
+  const soundStartX =
+    (CANVAS_W - soundIDs.length * soundWidth -
+      (soundIDs.length - 1) * soundGap) / 2;
+  for (let i = 0; i < soundIDs.length; i++) {
+    const soundID = soundIDs[i];
+    const selected = selectedTypingSound === soundID;
+    drawButton(
+      soundStartX + i * (soundWidth + soundGap),
+      490,
+      soundWidth,
+      58,
+      (selected ? "✓  " : "") + TYPING_SOUND_THEMES[soundID].label,
+      "setTypingSound",
+      {
+        data: soundID,
+        bg: selected
+          ? highContrastEnabled ? palette.selectedButton : "#D5E4F7"
+          : "#FFFFFF",
+        fg: "#111111",
+        size: 18
+      }
+    );
+  }
+
   textSize(14);
-  text("Your appearance choices are saved in this browser.", 640, 555);
+  text(
+    "Click a sound to preview it. Your choices are saved in this browser.",
+    640,
+    590
+  );
+}
+
+/** Draw the audio and display controls. */
+function drawSettingsScreen() {
+  const palette = getAppearancePalette();
+
+  drawHeader("Settings");
+  drawWorkspace();
+
+  drawSlider(
+    320,
+    270,
+    640,
+    "Music volume",
+    musicVolume,
+    0,
+    100,
+    "setMusicVolume"
+  );
+  drawSlider(
+    320,
+    430,
+    640,
+    "Brightness",
+    brightnessLevel,
+    40,
+    100,
+    "setBrightness"
+  );
+
+  noStroke();
+  fill(palette.secondaryText);
+  textSize(16);
+  text("These settings are saved in this browser.", 640, 545);
+}
+
+/** Draw a labeled slider and register its pointer-drag area. */
+function drawSlider(x, y, width, label, value, min, max, action) {
+  const palette = getAppearancePalette();
+  const progress = (value - min) / (max - min);
+  const knobX = x + width * progress;
+
+  noStroke();
+  fill(palette.text);
+  textSize(20);
+  text(label + ": " + value + "%", CANVAS_W / 2, y - 32);
+
+  stroke(palette.border);
+  strokeWeight(8);
+  line(x, y, x + width, y);
+  stroke(palette.accent);
+  line(x, y, knobX, y);
+
+  stroke(highContrastEnabled ? palette.border : "#555555");
+  strokeWeight(2);
+  fill(highContrastEnabled ? palette.selectedButton : "#FFFFFF");
+  circle(knobX, y, 24);
+
+  hitboxes.push({
+    x: x - 18,
+    y: y - 18,
+    w: width + 36,
+    h: 36,
+    action,
+    data: { min, max, startX: x, width }
+  });
+}
+
+/** Apply the saved brightness level to the game frame without changing layout. */
+function applyDisplayBrightness() {
+  const gameFrame = document.getElementById("game-frame");
+  if (gameFrame) {
+    gameFrame.style.filter = "brightness(" + brightnessLevel / 100 + ")";
+  }
 }
 
 /** Draw the shared background panel used by lesson, practice, and result views. */
@@ -2389,7 +2557,6 @@ function answerKey(pressedKey) {
         completedLevels[selectedLesson][selectedGroup][selectedSection] = true;
         saveCompletedLevels();
         startCompletionCelebration();
-        completionMusicStartAfter = performance.now() + 300;
       }
       currentScreen = "complete";
     } else {
@@ -2458,7 +2625,7 @@ function playWrongKeySound() {
     oscillator.stop(endTime);
   };
 
-  if (context.state === "suspended") {
+  if (context.state !== "running") {
     context.resume().then(playTone).catch((error) => {
       console.error("Unable to start audio for the wrong-key sound.", error);
     });
@@ -2483,6 +2650,31 @@ function getGameAudioContext() {
 
 /** Warm and soften the mechanical key sample for a smoother, lubricated feel. */
 function playTypingKeySound() {
+  if (selectedTypingSound !== "classic") {
+    const context = getGameAudioContext();
+    if (!context) {
+      console.error(
+        "Web Audio is unavailable; unable to play the selected typing sound."
+      );
+      return;
+    }
+
+    const playSound = () => {
+      playGeneratedTypingKeySound(context, selectedTypingSound);
+    };
+    if (context.state !== "running") {
+      context.resume().then(playSound).catch((error) => {
+        console.error(
+          "Unable to start audio for the selected typing sound.",
+          error
+        );
+      });
+    } else {
+      playSound();
+    }
+    return;
+  }
+
   const context = getGameAudioContext();
   if (!context) {
     typingKeySound.currentTime = 0;
@@ -2524,256 +2716,172 @@ function playTypingKeySound() {
   });
 }
 
-/** Use a short, soft thock if the bundled mechanical-key sample cannot play. */
-function playGeneratedTypingKeySound(context) {
-  const oscillator = context.createOscillator();
-  const warmth = context.createBiquadFilter();
-  const volume = context.createGain();
+/** Layer a brief filtered key click over a low, varied thock or pop. */
+function playGeneratedTypingKeySound(context, soundTheme = "soft") {
+  const isBrightPop = soundTheme === "pop";
   const startTime = context.currentTime;
-  const endTime = startTime + 0.065;
+  const variation = 0.9 + Math.random() * 0.2;
+  const clickDuration = isBrightPop ? 0.035 : 0.05;
+  const clickFrameCount = Math.max(
+    1,
+    Math.floor(context.sampleRate * clickDuration)
+  );
+  const clickBuffer = context.createBuffer(
+    1,
+    clickFrameCount,
+    context.sampleRate
+  );
+  const clickSamples = clickBuffer.getChannelData(0);
 
-  oscillator.type = "triangle";
-  oscillator.frequency.setValueAtTime(190, startTime);
-  oscillator.frequency.exponentialRampToValueAtTime(105, endTime);
-  warmth.type = "lowpass";
-  warmth.frequency.setValueAtTime(1500, startTime);
-  volume.gain.setValueAtTime(0.001, startTime);
-  volume.gain.linearRampToValueAtTime(0.12, startTime + 0.005);
-  volume.gain.exponentialRampToValueAtTime(0.001, endTime);
-  oscillator.connect(warmth);
-  warmth.connect(volume);
-  volume.connect(context.destination);
-  oscillator.start(startTime);
-  oscillator.stop(endTime);
-  oscillator.onended = () => {
-    oscillator.disconnect();
-    warmth.disconnect();
-    volume.disconnect();
+  for (let i = 0; i < clickFrameCount; i++) {
+    const fade = Math.pow(1 - i / clickFrameCount, isBrightPop ? 4 : 2.6);
+    clickSamples[i] = (Math.random() * 2 - 1) * fade;
+  }
+
+  const clickSource = context.createBufferSource();
+  const clickFilter = context.createBiquadFilter();
+  const clickGain = context.createGain();
+  clickSource.buffer = clickBuffer;
+  clickFilter.type = isBrightPop ? "bandpass" : "lowpass";
+  clickFilter.frequency.setValueAtTime(
+    isBrightPop ? 2400 : 1100,
+    startTime
+  );
+  clickFilter.Q.value = isBrightPop ? 0.9 : 0.7;
+  clickGain.gain.setValueAtTime(0.001, startTime);
+  clickGain.gain.linearRampToValueAtTime(
+    (isBrightPop ? 0.28 : 0.5) * variation,
+    startTime + 0.002
+  );
+  clickGain.gain.exponentialRampToValueAtTime(
+    0.001,
+    startTime + clickDuration
+  );
+  clickSource.connect(clickFilter);
+  clickFilter.connect(clickGain);
+  clickGain.connect(context.destination);
+  clickSource.onended = () => {
+    clickSource.disconnect();
+    clickFilter.disconnect();
+    clickGain.disconnect();
   };
+  clickSource.start(startTime);
+  clickSource.stop(startTime + clickDuration);
+
+  const bodyDuration = isBrightPop ? 0.085 : 0.075;
+  const bodyOscillator = context.createOscillator();
+  const bodyFilter = context.createBiquadFilter();
+  const bodyGain = context.createGain();
+  bodyOscillator.type = isBrightPop ? "triangle" : "sine";
+  bodyOscillator.frequency.setValueAtTime(
+    (isBrightPop ? 560 : 135) * variation,
+    startTime
+  );
+  bodyOscillator.frequency.exponentialRampToValueAtTime(
+    (isBrightPop ? 180 : 65) * variation,
+    startTime + bodyDuration
+  );
+  bodyFilter.type = "lowpass";
+  bodyFilter.frequency.setValueAtTime(
+    isBrightPop ? 5000 : 1200,
+    startTime
+  );
+  bodyGain.gain.setValueAtTime(0.001, startTime);
+  bodyGain.gain.linearRampToValueAtTime(
+    (isBrightPop ? 0.18 : 0.34) * variation,
+    startTime + 0.004
+  );
+  bodyGain.gain.exponentialRampToValueAtTime(
+    0.001,
+    startTime + bodyDuration
+  );
+  bodyOscillator.connect(bodyFilter);
+  bodyFilter.connect(bodyGain);
+  bodyGain.connect(context.destination);
+  bodyOscillator.onended = () => {
+    bodyOscillator.disconnect();
+    bodyFilter.disconnect();
+    bodyGain.disconnect();
+  };
+  bodyOscillator.start(startTime);
+  bodyOscillator.stop(startTime + bodyDuration);
 }
 
-/** Start an upbeat generated melody while the lesson congratulations screen is open. */
+/** Start the separate congratulations track while the result screen is open. */
 function startCompletionMusic() {
-  if (completionMusicTimer !== null || completionMusicStarting) {
-    return;
-  }
-
-  const context = getGameAudioContext();
-  if (!context) {
-    console.error("Web Audio is unavailable; unable to play completion music.");
-    return;
-  }
-  if (performance.now() < completionMusicStartAfter) {
+  if (completionMusicStarting || completionMusicBlocked ||
+      !congratulationsMusicAudio.paused) {
     return;
   }
 
   completionMusicStarting = true;
   const generation = completionMusicGeneration;
-  const beginMusic = () => {
-    if (generation !== completionMusicGeneration || testMode) {
+  congratulationsMusicAudio.currentTime = 0;
+  const playback = congratulationsMusicAudio.play();
+  if (playback) {
+    playback.then(() => {
+      if (generation !== completionMusicGeneration) {
+        if (currentScreen === "complete") {
+          completionMusicStarting = false;
+        } else {
+          stopCompletionMusic();
+        }
+        return;
+      }
       completionMusicStarting = false;
-      return;
-    }
-
-    completionMusicStarting = false;
-    completionMusicNextTime = context.currentTime + 0.1;
-    scheduleCompletionMusicLoop();
-    const loopDurationMs = (60 / 112) * 16 * 1000;
-    completionMusicTimer = window.setInterval(
-      scheduleCompletionMusicLoop,
-      loopDurationMs - 100
-    );
-  };
-
-  if (context.state === "suspended") {
-    context.resume().then(beginMusic).catch((error) => {
+    }).catch((error) => {
       if (generation === completionMusicGeneration) {
         completionMusicStarting = false;
-        console.error("Unable to start completion music.", error);
+        completionMusicBlocked = true;
+        console.error("Unable to play the congratulations music.", error);
       }
     });
   } else {
-    beginMusic();
+    completionMusicStarting = false;
   }
 }
 
-/** Schedule a four-bar celebratory tune with a melody, bass, and harmony. */
-function scheduleCompletionMusicLoop() {
-  const context = gameAudioContext;
-  if (!context || context.state !== "running") {
+/** Stop and rewind the congratulations music when leaving the result screen. */
+function stopCompletionMusic() {
+  if (congratulationsMusicAudio.paused && !completionMusicStarting) {
     return;
   }
 
-  const beat = 60 / 112;
-  const loopStart = Math.max(
-    context.currentTime + 0.1,
-    completionMusicNextTime
-  );
-  completionMusicNextTime = loopStart + beat * 16;
-  const melody = [
-    523.25, 659.25, 783.99, 659.25,
-    698.46, 783.99, 880, 783.99,
-    783.99, 880, 1046.5, 987.77,
-    880, 783.99, 698.46, 523.25
-  ];
-  const chords = [
-    [261.63, 329.63, 392, 493.88],
-    [261.63, 349.23, 392, 523.25],
-    [196, 246.94, 293.66, 392],
-    [174.61, 261.63, 349.23, 440]
-  ];
-  const bass = [130.81, 174.61, 98, 87.31];
-  const fills = [
-    0, 783.99, 0, 659.25,
-    0, 880, 0, 698.46,
-    0, 987.77, 0, 783.99,
-    0, 1046.5, 0, 783.99
-  ];
-
-  for (let index = 0; index < melody.length; index++) {
-    scheduleCompletionNote(
-      melody[index],
-      loopStart + beat * index,
-      beat * 0.72,
-      0.065,
-      "triangle"
-    );
-    scheduleCompletionNote(
-      melody[index] * 2,
-      loopStart + beat * index,
-      beat * 0.5,
-      0.012,
-      "sine"
-    );
-    if (fills[index]) {
-      scheduleCompletionNote(
-        fills[index],
-        loopStart + beat * (index + 0.5),
-        beat * 0.32,
-        0.021,
-        "sine"
-      );
-    }
-    if (index % 4 === 0) {
-      scheduleCompletionNote(
-        bass[Math.floor(index / 4)],
-        loopStart + beat * index,
-        beat * 3.7,
-        0.035,
-        "sine"
-      );
-    }
-  }
-
-  for (let bar = 0; bar < chords.length; bar++) {
-    scheduleCompletionImpact(loopStart + beat * bar * 4);
-    scheduleCompletionImpact(loopStart + beat * (bar * 4 + 2));
-    const chord = chords[bar];
-    for (let step = 0; step < 8; step++) {
-      const arpNote = chord[(step + bar) % chord.length];
-      scheduleCompletionNote(
-        arpNote * 2,
-        loopStart + beat * bar * 4 + beat * step * 0.5,
-        beat * 0.38,
-        0.014,
-        "triangle"
-      );
-    }
-    for (const frequency of chords[bar]) {
-      scheduleCompletionNote(
-        frequency,
-        loopStart + beat * bar * 4,
-        beat * 3.8,
-        0.018,
-        "sine"
-      );
-    }
-  }
-}
-
-function scheduleCompletionImpact(startTime) {
-  const oscillator = gameAudioContext.createOscillator();
-  const volume = gameAudioContext.createGain();
-  const endTime = startTime + 0.42;
-
-  oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(92, startTime);
-  oscillator.frequency.exponentialRampToValueAtTime(38, startTime + 0.28);
-  volume.gain.setValueAtTime(0.001, startTime);
-  volume.gain.linearRampToValueAtTime(0.13, startTime + 0.008);
-  volume.gain.exponentialRampToValueAtTime(0.001, endTime);
-  oscillator.connect(volume);
-  volume.connect(gameAudioContext.destination);
-  oscillator.onended = () => {
-    completionMusicSources.delete(oscillator);
-    oscillator.disconnect();
-    volume.disconnect();
-  };
-  completionMusicSources.add(oscillator);
-  oscillator.start(startTime);
-  oscillator.stop(endTime);
-}
-
-function scheduleCompletionNote(frequency, startTime, duration, volumeLevel, type) {
-  const oscillator = gameAudioContext.createOscillator();
-  const volume = gameAudioContext.createGain();
-  const attackEnd = startTime + Math.min(0.12, duration * 0.3);
-  const releaseStart = startTime + duration * 0.72;
-  const endTime = startTime + duration;
-
-  oscillator.type = type;
-  oscillator.frequency.setValueAtTime(frequency, startTime);
-  volume.gain.setValueAtTime(0.001, startTime);
-  volume.gain.linearRampToValueAtTime(volumeLevel, attackEnd);
-  volume.gain.setValueAtTime(volumeLevel, releaseStart);
-  volume.gain.exponentialRampToValueAtTime(0.001, endTime);
-  oscillator.connect(volume);
-  volume.connect(gameAudioContext.destination);
-  oscillator.onended = () => {
-    completionMusicSources.delete(oscillator);
-    oscillator.disconnect();
-    volume.disconnect();
-  };
-  completionMusicSources.add(oscillator);
-  oscillator.start(startTime);
-  oscillator.stop(endTime);
-}
-
-/** Stop the celebration score and any notes already scheduled. */
-function stopCompletionMusic() {
   completionMusicGeneration++;
   completionMusicStarting = false;
-  if (completionMusicTimer !== null) {
-    window.clearInterval(completionMusicTimer);
-    completionMusicTimer = null;
-  }
-  completionMusicNextTime = 0;
-  completionMusicStartAfter = 0;
-
-  for (const oscillator of completionMusicSources) {
-    oscillator.stop();
-  }
-  completionMusicSources.clear();
+  congratulationsMusicAudio.pause();
+  congratulationsMusicAudio.currentTime = 0;
+  congratulationsMusicAudio.volume = musicVolume / 100;
 }
 
-/** Play the provided background track throughout the typing game. */
+/** Play the looping background track for the current screen. */
 function startBackgroundMusic() {
+  const track = getBackgroundMusicTrack();
+  if (track !== activeBackgroundMusicTrack) {
+    backgroundMusicGeneration++;
+    backgroundMusicStarting = false;
+    backgroundMusicAudio.pause();
+    backgroundMusicAudio.src = track;
+    backgroundMusicAudio.load();
+    activeBackgroundMusicTrack = track;
+    backgroundMusicBlocked = false;
+  }
+
   if (backgroundMusicStarting || backgroundMusicBlocked ||
       !backgroundMusicAudio.paused ||
-      (currentScreen === "complete" && !testMode)) {
+      currentScreen === "complete") {
     return;
   }
 
   backgroundMusicStarting = true;
   const generation = backgroundMusicGeneration;
-  backgroundMusicAudio.currentTime = 0;
   const playback = backgroundMusicAudio.play();
   if (playback) {
     playback.then(() => {
       if (generation !== backgroundMusicGeneration) {
         return;
       }
-      if (currentScreen === "complete" && !testMode) {
+      if (currentScreen === "complete") {
         stopBackgroundMusic();
         return;
       }
@@ -2782,11 +2890,35 @@ function startBackgroundMusic() {
       if (generation === backgroundMusicGeneration) {
         backgroundMusicStarting = false;
         backgroundMusicBlocked = true;
-        console.error("Unable to play the background music.", error);
+        console.error("Unable to play the lesson background music.", error);
       }
     });
   } else {
     backgroundMusicStarting = false;
+  }
+}
+
+/** Keep the home soundtrack on the lesson list and share one track in activities. */
+function getBackgroundMusicTrack() {
+  if (currentScreen === "lessons") {
+    return BACKGROUND_MUSIC_TRACKS.launch;
+  }
+  if (currentScreen === "appearance" || currentScreen === "settings") {
+    return activeBackgroundMusicTrack;
+  }
+  return BACKGROUND_MUSIC_TRACKS.lesson;
+}
+
+/** Retry blocked browser audio playback from a direct user interaction. */
+function resumeMusicAfterUserGesture() {
+  if (currentScreen === "complete") {
+    stopBackgroundMusic();
+    completionMusicBlocked = false;
+    startCompletionMusic();
+  } else {
+    stopCompletionMusic();
+    backgroundMusicBlocked = false;
+    startBackgroundMusic();
   }
 }
 
@@ -2800,7 +2932,7 @@ function stopBackgroundMusic() {
   backgroundMusicStarting = false;
   backgroundMusicAudio.pause();
   backgroundMusicAudio.currentTime = 0;
-  backgroundMusicAudio.volume = 0.58;
+  backgroundMusicAudio.volume = musicVolume / 100;
 }
 
 // --------------------------------------------------
@@ -3191,11 +3323,39 @@ function handleAction(action, data) {
       currentScreen = previousScreen;
       break;
 
+    case "openSettings":
+      settingsPreviousScreen = currentScreen;
+      currentScreen = "settings";
+      break;
+
+    case "closeSettings":
+      currentScreen = settingsPreviousScreen;
+      break;
+
     case "setColorTheme":
       if (Object.prototype.hasOwnProperty.call(COLOR_THEMES, data)) {
         selectedColorTheme = data;
         saveAppearanceSettings();
       }
+      break;
+
+    case "setTypingSound":
+      if (Object.prototype.hasOwnProperty.call(TYPING_SOUND_THEMES, data)) {
+        selectedTypingSound = data;
+        saveAppearanceSettings();
+        playTypingKeySound();
+      }
+      break;
+
+    case "setMusicVolume":
+      musicVolume = data;
+      backgroundMusicAudio.volume = musicVolume / 100;
+      congratulationsMusicAudio.volume = musicVolume / 100;
+      break;
+
+    case "setBrightness":
+      brightnessLevel = data;
+      applyDisplayBrightness();
       break;
 
     case "toggleHighContrast":
@@ -3329,6 +3489,8 @@ function handleAction(action, data) {
 
 /** Dispatch clicks to the topmost hit area registered during the latest frame. */
 function mousePressed() {
+  activeSlider = null;
+
   // Check from last drawn to first drawn.
   // This gives later-drawn buttons priority if areas overlap.
   for (let i = hitboxes.length - 1; i >= 0; i--) {
@@ -3342,10 +3504,44 @@ function mousePressed() {
       mouseY <= item.y + item.h;
 
     if (inside) {
+      if (
+        item.action === "setMusicVolume" ||
+        item.action === "setBrightness"
+      ) {
+        activeSlider = item;
+        updateSliderFromPointer(item, mouseX);
+        resumeMusicAfterUserGesture();
+        return false;
+      }
+
       // Stop after the first match so an overlapping control cannot also fire.
       handleAction(item.action, item.data);
+      resumeMusicAfterUserGesture();
       return;
     }
+  }
+  resumeMusicAfterUserGesture();
+}
+
+/** Update a slider while it is being clicked or dragged. */
+function updateSliderFromPointer(slider, pointerX) {
+  const { min, max, startX, width } = slider.data;
+  const progress = Math.max(0, Math.min(1, (pointerX - startX) / width));
+  const value = Math.round(min + progress * (max - min));
+  handleAction(slider.action, value);
+}
+
+function mouseDragged() {
+  if (activeSlider) {
+    updateSliderFromPointer(activeSlider, mouseX);
+    return false;
+  }
+}
+
+function mouseReleased() {
+  if (activeSlider) {
+    saveAppearanceSettings();
+    activeSlider = null;
   }
 }
 
@@ -3357,18 +3553,21 @@ function mousePressed() {
 function keyPressed() {
   // Physical keys are only meaningful while a typing prompt is active.
   if (currentScreen !== "exercise") {
+    resumeMusicAfterUserGesture();
     return;
   }
 
   // Keep the page from scrolling when Space is pressed.
   if (key === " ") {
     answerKey(" ");
+    resumeMusicAfterUserGesture();
     return false;
   }
 
   if (keyCode === ENTER || keyCode === RETURN) {
     // Convert Enter into the newline character used between test paragraphs.
     answerKey("\n");
+    resumeMusicAfterUserGesture();
     return false;
   }
 
@@ -3376,6 +3575,7 @@ function keyPressed() {
   // Modifier keys and other non-printing keys are ignored by this condition.
   if (key && key.length === 1) {
     answerKey(key);
+    resumeMusicAfterUserGesture();
   }
 
   return false;

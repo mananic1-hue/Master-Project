@@ -90,8 +90,6 @@ function drawHeader() {
   strokeWeight(1.5);
   rect(31, 21, 1218, 74, 12);
   noStroke();
-  fill(255, 255, 255, 48);
-  rect(40, 28, 1200, 8, 4);
 
   fill(62, 82, 108);
   textAlign(LEFT, CENTER);
@@ -107,7 +105,7 @@ function drawHeader() {
   fill(62, 82, 108);
   textAlign(RIGHT, CENTER);
   textSize(15);
-  text('STAGE ' + stageNumber, 1215, 58);
+  text('STAGE ' + stageNumber, 1170, 58);
 }
 
 function drawGame() {
@@ -225,7 +223,7 @@ function loadStage(number) {
         { name: 'DIME', value: '10 CENTS', accent: '#5a91be' },
         { name: 'QUARTER', value: '25 CENTS', accent: '#5b9f81' },
         { name: '50 CENT COIN', value: '50 CENTS', accent: '#5a91be' },
-        { name: '1 DOLLAR COIN', value: '1 DOLLAR', accent: '#5b9f81' }
+        ...(number >= 3 ? [{ name: '1 DOLLAR COIN', value: '1 DOLLAR', accent: '#5b9f81' }] : [])
       ],
       coins: [
         { name: 'Penny', image: pennyImage, width: 80, height: 80, x: 0, y: 457 },
@@ -233,7 +231,7 @@ function loadStage(number) {
         { name: 'Dime', image: dimeImage, width: 70, height: 70, x: 0, y: 462 },
         { name: 'Quarter', image: quarterImage, width: 110, height: 110, x: 0, y: 442 },
         { name: '50 Cent Coin', image: fiftyCentImage, width: 100, height: 100, x: 440, y: 452 },
-        { name: '1 Dollar Coin', image: dollarCoinImage, width: 100, height: 100, x: 740, y: 452 }
+        ...(number >= 3 ? [{ name: '1 Dollar Coin', image: dollarCoinImage, width: 100, height: 100, x: 740, y: 452 }] : [])
       ]
     };
 
@@ -242,25 +240,35 @@ function loadStage(number) {
   let slotGap = definitions.slots.length > 4 ? 20 : 70;
   let totalSlotWidth = definitions.slots.length * slotWidth + (definitions.slots.length - 1) * slotGap;
   let firstSlotX = (width - totalSlotWidth) / 2;
+  let slotOrder = shuffle(definitions.slots.map((_, index) => index));
+  let coinOrder = shuffle(definitions.coins.map((_, index) => index));
 
-  stageSlots = definitions.slots.map((slot, index) => ({
-    ...slot,
+  stageSlots = slotOrder.map((definitionIndex, index) => ({
+    ...definitions.slots[definitionIndex],
     x: firstSlotX + index * (slotWidth + slotGap),
     y: 270,
     width: slotWidth,
     height: slotHeight
   }));
-  stageCoins = definitions.coins.map((coin, index) => {
-    let x = definitions.coins.length > 4
-      ? stageSlots[index].x + (stageSlots[index].width - coin.width) / 2
-      : coin.x;
+  let coinPositions = definitions.coins.map((coin, index) => ({
+    centerX: definitions.coins.length > 4
+      ? firstSlotX + index * (slotWidth + slotGap) + slotWidth / 2
+      : coin.x + coin.width / 2,
+    centerY: coin.y + coin.height / 2
+  }));
+  stageCoins = coinOrder.map((definitionIndex, positionIndex) => {
+    let coin = definitions.coins[definitionIndex];
+    let position = coinPositions[positionIndex];
+    let x = position.centerX - coin.width / 2;
+    let y = position.centerY - coin.height / 2;
     return {
       ...coin,
       x,
+      y,
       startX: x,
-      startY: coin.y,
+      startY: y,
       sorted: false,
-      correctSlot: index
+      correctSlot: slotOrder.indexOf(definitionIndex)
     };
   });
 }
@@ -269,13 +277,18 @@ function mousePressed() {
   userStartAudio();
 
   if (screen === 'victory') {
-    if (isPointInButton(mouseX, mouseY, 380, 378, 240, 58)) {
-      loadStage(stageNumber);
-    } else if (isPointInButton(mouseX, mouseY, 660, 378, 240, 58)) {
-      if (stageNumber === 1) {
-        loadStage(2);
-      } else {
-        screen = 'comingSoon';
+    for (let button of getVictoryButtons()) {
+      if (isPointInButton(mouseX, mouseY, button.x, 378, button.width, 58)) {
+        if (button.action === 'restart') {
+          loadStage(stageNumber);
+        } else if (button.action === 'back') {
+          loadStage(stageNumber - 1);
+        } else if (stageNumber < 3) {
+          loadStage(stageNumber + 1);
+        } else {
+          screen = 'comingSoon';
+        }
+        break;
       }
     }
     return;
@@ -361,9 +374,23 @@ function findSlotAtCoinCenter(coin) {
 
 function drawVictoryScreen() {
   drawMessage('Stage ' + stageNumber + ' complete!', 'You sorted every coin correctly!', [
-    { label: 'Restart Stage', x: 380 },
-    { label: 'Next Stage', x: 660 }
+    ...getVictoryButtons()
   ]);
+}
+
+function getVictoryButtons() {
+  if (stageNumber === 1) {
+    return [
+      { label: 'Restart Stage', x: 380, width: 240, action: 'restart' },
+      { label: 'Next Stage', x: 660, width: 240, action: 'next' }
+    ];
+  }
+
+  return [
+    { label: 'Restart Stage', x: 320, width: 180, action: 'restart' },
+    { label: 'Back', x: 550, width: 180, action: 'back' },
+    { label: 'Next Stage', x: 780, width: 180, action: 'next' }
+  ];
 }
 
 function drawConfetti() {
@@ -418,7 +445,7 @@ function drawMessage(title, message, buttons) {
 
   for (let i = 0; i < buttons.length; i++) {
     let button = buttons[i];
-    drawButton(button.label, button.x, 378, 240, 58, button.label === 'Next Stage');
+    drawButton(button.label, button.x, 378, button.width || 240, 58, button.label === 'Next Stage');
   }
 }
 

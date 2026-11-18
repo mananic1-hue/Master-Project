@@ -28,7 +28,17 @@ familiar. Turn on **High contrast** for a deep, theme-tinted background, bright
 text, clearer outlines, and a brighter accent version of the selected theme.
 Contrast mode keeps amber completion and coral error cues, so feedback does not
 depend on distinguishing red from green. These choices are saved in the current
-browser.
+browser. The Style screen also lets you choose and preview the bundled Classic
+key sound, a generated Soft thock, or a generated Bright pop; the generated
+sounds use varied, layered clicks. Use the settings gear beside Home to adjust
+background music volume and screen brightness with sliders. These settings are
+saved in the current browser. Music loops on the lesson-list screen using `launch.mp3`, switches to
+the bundled `royaltyfreesongs-crimson-horizon-286315.mp3` for all lessons and
+the typing test, and plays `congratulations.mp3` on the results screen. The
+launch track is Mixkit's “Raising Me Higher” by Ahjay Stelino; the congratulations
+track is Mixkit's “Dreaming Big” by Ahjay Stelino. Both are from Mixkit's free
+stock music library: [Raising Me Higher](https://mixkit.co/free-stock-music/mood/positive/)
+and [Dreaming Big](https://mixkit.co/free-stock-music/mood/positive/).
 Typing Code and the typing test are case-sensitive and include punctuation.
 Key drills accept either letter case. Use Shift for capital letters; the
 on-screen keyboard also includes punctuation keys. The Test button opens a
