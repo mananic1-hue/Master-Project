@@ -1059,18 +1059,6 @@ function drawHeader(title) {
     );
   }
 
-  // Right side: return to the lesson list.
-  drawButton(
-    1175, 23, 55, 50,
-    "⌂",
-    "home",
-    {
-      bg: "#AFC5E7",
-      fg: "#111111",
-      size: 35,
-      radius: 4
-    }
-  );
 }
 
 /** Let learners customize contrast and the typing game's color palette. */
