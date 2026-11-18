@@ -14,8 +14,8 @@
   - Lessons page
   - Selectable lesson categories
   - Start buttons
-  - Video placeholder
-  - Skip Video button
+  - Hand placement guide before lessons
+  - Start Lesson button
   - Randomized typing practice using lesson vocabulary
   - Clickable virtual keyboard
   - Correct and incorrect answer feedback
@@ -164,6 +164,7 @@ const TYPING_SOUND_THEMES = {
 let currentScreen = "lessons";
 let previousScreen = "lessons";
 let settingsPreviousScreen = "lessons";
+let homeNavigationLink;
 let highContrastEnabled = false;
 let selectedColorTheme = "classic";
 let selectedTypingSound = "classic";
@@ -212,7 +213,6 @@ let testErrors = 0;
 let testStartTime = 0;
 // Keep generated quiz prompts unique within the current browser session.
 let usedTestPassages = new Set();
-let videoPlaying = false;
 // The virtual Shift state applies to the next virtual letter only.
 let virtualShift = false;
 
@@ -824,6 +824,13 @@ function setup() {
   loadCompletedLevels();
   loadAppearanceSettings();
   createCanvas(CANVAS_W, CANVAS_H).parent("game-frame");
+  homeNavigationLink = document.querySelector(".home-navigation-link--typing");
+  homeNavigationLink.addEventListener("click", event => {
+    if (currentScreen !== "lessons") {
+      event.preventDefault();
+      handleAction("home");
+    }
+  });
   applyDisplayBrightness();
   // Set a consistent baseline for all later text and rectangle drawing.
   textFont("Trebuchet MS");
@@ -849,13 +856,20 @@ function draw() {
   }
 
   const palette = getAppearancePalette();
+  const homeLabel = currentScreen === "lessons"
+    ? "Return to game selection"
+    : "Return to lesson selection";
+  if (homeNavigationLink.getAttribute("aria-label") !== homeLabel) {
+    homeNavigationLink.setAttribute("aria-label", homeLabel);
+    homeNavigationLink.title = homeLabel;
+  }
   document.body.style.backgroundColor = palette.page;
   background(palette.page);
 
   if (currentScreen === "lessons") {
     drawLessonsScreen();
-  } else if (currentScreen === "video") {
-    drawVideoScreen();
+  } else if (currentScreen === "guide") {
+    drawHandPlacementScreen();
   } else if (currentScreen === "exercise") {
     drawExerciseScreen();
   } else if (currentScreen === "complete") {
@@ -1470,111 +1484,196 @@ function drawLessonsScreen() {
 }
 
 // --------------------------------------------------
-// 7. VIDEO PLACEHOLDER SCREEN
+// 7. HAND PLACEMENT GUIDE
 // --------------------------------------------------
 
-/** Show the selected section's introduction and controls before practice. */
-function drawVideoScreen() {
+/** Show a visual finger guide before starting the selected lesson section. */
+function drawHandPlacementScreen() {
   const palette = getAppearancePalette();
 
-  // The selection indexes identify which title and section introduction to show.
+  // The selection indexes identify which lesson level and section to preview.
   const lesson = lessons[selectedLesson];
   const group = lesson.groups[selectedGroup];
+  const focusKeys = Array.isArray(group.keys)
+    ? group.keys.map(key => key === " " ? "SPACE" : key.toUpperCase())
+    : [];
 
-  drawHeader(group.title + " · Section " + (selectedSection + 1));
+  drawHeader("Hand Placement");
   drawWorkspace();
 
-  // Main white panel stands in for a video player.
   fill(palette.card);
   stroke(palette.border);
-  strokeWeight(8);
-  rect(205, 145, 870, 405);
+  strokeWeight(1.5);
+  rect(105, 112, 1070, 480, 20);
 
-  // This text changes when the play button is clicked.
   noStroke();
   fill(palette.text);
-  textSize(34);
+  textSize(28);
   textStyle(BOLD);
-  text(
-    "Instructional Video",
-    640,
-    220
-  );
+  text("Set your fingers on the home row", 640, 145);
   textStyle(NORMAL);
 
   fill(palette.secondaryText);
-  textSize(19);
-  text(
-    "Get ready to type this short section.",
-    640,
-    265
-  );
-
   textSize(16);
-
-  if (videoPlaying) {
-    text(
-      "Placeholder playback — add your video here later.",
-      640,
-      305
-    );
-  } else {
-    text(
-      "Video preview placeholder",
-      640,
-      305
-    );
-  }
-
-  // Draw the play icon.
-  fill("#FFFFFF");
-  stroke(getAppearancePalette().border);
-  strokeWeight(5);
-  ellipse(640, 405, 88, 88);
-
-  noStroke();
-  fill("#222222");
-  textSize(39);
-  text("▶", 645, 405);
-
-  // Invisible rectangle that makes the play icon respond to clicks.
-  hitboxes.push({
-    x: 585,
-    y: 350,
-    w: 110,
-    h: 110,
-    action: "playVideo"
-  });
-
-  // Let the learner skip the introduction and start typing.
-  drawButton(
-    520, 565,
-    240, 53,
-    "Skip Video",
-    "skipVideo",
-    {
-      bg: "#9FB9F0",
-      fg: "#FFFFFF",
-      size: 22,
-      radius: 10
-    }
+  text(
+    "Rest your left fingers on A, S, D, F and your right fingers on J, K, L, ;",
+    640,
+    178
+  );
+  textSize(15);
+  text(
+    focusKeys.length
+      ? "Focus keys: " + focusKeys.join("   ")
+      : "Use the colors to find the right finger for each key.",
+    640,
+    201
   );
 
-  noStroke();
+  drawHandPlacementKeyboard(focusKeys);
+
   fill(palette.secondaryText);
   textSize(14);
   text(
-    "Skip the introduction and start this section.",
+    "Colored fingertip markers show where to rest each finger.",
     640,
-    632
+    468
   );
+
+  drawButton(
+    515, 486,
+    250, 54,
+    "Start Lesson",
+    "startLesson",
+    {
+      bg: "#F0F34D",
+      fg: "#111111",
+      size: 21,
+      radius: 12
+    }
+  );
+}
+
+/** Show fingertip targets on the color-coded keyboard. */
+function drawHandPlacementKeyboard(focusKeys) {
+  const fingerColors = [
+    "#F4D7D7",
+    "#F7E4CF",
+    "#F8F0C9",
+    "#DDEFCF",
+    "#D1ECE9",
+    "#D8E5F8",
+    "#E7DDF5",
+    "#F3DCEE"
+  ];
+  const fingerMarkerColors = [
+    "#B85F65",
+    "#B77D3F",
+    "#AA922B",
+    "#648C45",
+    "#3E8982",
+    "#5277AC",
+    "#8365A8",
+    "#A8588D"
+  ];
+  const fingerByColumn = [0, 1, 2, 3, 3, 4, 4, 5, 6, 7];
+  const keyWidth = 46;
+  const keyHeight = 36;
+  const gap = 6;
+  const rowWidth = keyWidth * 10 + gap * 9;
+  const startX = (CANVAS_W - rowWidth) / 2;
+  const rows = [
+    { keys: "QWERTYUIOP", y: 280, offset: 0 },
+    { keys: "ASDFGHJKL;", y: 319, offset: 16 },
+    { keys: "ZXCVBNM,./", y: 358, offset: 30 }
+  ];
+
+  for (const row of rows) {
+    for (let i = 0; i < row.keys.length; i++) {
+      const key = row.keys[i];
+      const x = startX + row.offset + i * (keyWidth + gap);
+      const focused = focusKeys.includes(key);
+
+      stroke(focused ? "#B8860B" : "#AAB8C9");
+      strokeWeight(focused ? 2.5 : 1);
+      fill(fingerColors[fingerByColumn[i]]);
+      rect(x, row.y, keyWidth, keyHeight, 6);
+    }
+  }
+
+  const spaceFocused = focusKeys.includes("SPACE");
+  stroke(spaceFocused ? "#B8860B" : "#AAB8C9");
+  strokeWeight(spaceFocused ? 2.5 : 1);
+  fill("#E8EDF4");
+  rect(550, 400, 180, 34, 7);
+
+  for (const row of rows) {
+    for (let i = 0; i < row.keys.length; i++) {
+      const key = row.keys[i];
+      const x = startX + row.offset + i * (keyWidth + gap);
+      const focused = focusKeys.includes(key);
+
+      noStroke();
+      fill("#17243B");
+      textStyle(BOLD);
+      textSize(15);
+      text(key, x + keyWidth / 2, row.y + 13);
+
+      if (row.y === 319 && [0, 1, 2, 3, 6, 7, 8, 9].includes(i)) {
+        stroke("#40566D");
+        strokeWeight(1);
+        fill(fingerMarkerColors[fingerByColumn[i]]);
+        ellipse(x + keyWidth / 2, row.y + 28, 14, 14);
+      }
+
+      stroke(focused ? "#B8860B" : "#AAB8C9");
+      strokeWeight(focused ? 2.5 : 1);
+      noFill();
+      rect(x, row.y, keyWidth, keyHeight, 6);
+    }
+  }
+
+  stroke(spaceFocused ? "#B8860B" : "#AAB8C9");
+  strokeWeight(spaceFocused ? 2.5 : 1);
+  noFill();
+  rect(550, 400, 180, 34, 7);
+  noStroke();
+  fill("#17243B");
+  textStyle(BOLD);
+  textSize(13);
+  text("SPACE · THUMBS", 640, 417);
+  textStyle(NORMAL);
+
+  const fingerLabels = [
+    "L Pinky",
+    "L Ring",
+    "L Middle",
+    "L Index",
+    "R Index",
+    "R Middle",
+    "R Ring",
+    "R Pinky"
+  ];
+  const legendItemWidth = 84;
+  const legendStartX = (CANVAS_W - fingerLabels.length * legendItemWidth) / 2;
+
+  textAlign(LEFT, CENTER);
+  textSize(11);
+  for (let i = 0; i < fingerLabels.length; i++) {
+    const x = legendStartX + i * legendItemWidth;
+    noStroke();
+    fill(fingerMarkerColors[i]);
+    circle(x + 6, 446, 12);
+    fill("#40566D");
+    text(fingerLabels[i], x + 17, 446);
+  }
+  textAlign(CENTER, CENTER);
 }
 
 // --------------------------------------------------
 // 8. START A LESSON
 // --------------------------------------------------
 
-/** Select the first unfinished section in a group and open its introduction. */
+/** Select the first unfinished section in a group and open its hand guide. */
 function startGroup(groupIndex) {
   selectedGroup = groupIndex;
   const groupProgress = completedLevels[selectedLesson][groupIndex];
@@ -1586,8 +1685,7 @@ function startGroup(groupIndex) {
   loadLessonSection(selectedSection);
 
   testMode = false;
-  videoPlaying = false;
-  currentScreen = isKeyDrillLesson() ? "exercise" : "video";
+  currentScreen = "guide";
 }
 
 /**
@@ -1652,10 +1750,8 @@ function startNextLessonSection() {
   currentScreen = "exercise";
 }
 
-/** Bypass the placeholder introduction and begin the selected section. */
-function skipVideo() {
-  // The section was already loaded when its group was selected; only switch
-  // the view and ensure the prompt starts at its first character.
+/** Begin the selected section after the learner reviews hand placement. */
+function startLesson() {
   currentStep = 0;
   feedback = "";
   feedbackType = "";
@@ -3393,13 +3489,8 @@ function handleAction(action, data) {
       startGroup(data);
       break;
 
-    case "skipVideo":
-      skipVideo();
-      break;
-
-    case "playVideo":
-      // This only toggles placeholder text; no media file is currently played.
-      videoPlaying = !videoPlaying;
+    case "startLesson":
+      startLesson();
       break;
 
     case "answerKey":
@@ -3419,13 +3510,12 @@ function handleAction(action, data) {
       break;
 
     case "back":
-      // Back returns a test to lessons, but returns lesson practice to its intro.
+      // Back returns a test to lessons, but lesson practice to its guide.
       if (testMode) {
         currentScreen = "lessons";
         testMode = false;
       } else {
-        currentScreen = "video";
-        videoPlaying = false;
+        currentScreen = "guide";
       }
 
       feedback = "";
