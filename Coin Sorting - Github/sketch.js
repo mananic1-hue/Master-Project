@@ -10,6 +10,7 @@ let tenYenImage;
 let fiftyYenImage;
 let oneHundredYenImage;
 let fiveHundredYenImage;
+let canadianCoinImages = [];
 let victorySound;
 let confetti = [];
 
@@ -45,6 +46,14 @@ function preload() {
 function setup() {
   createCanvas(canvasWidth, canvasHeight);
   textFont('Arial');
+  canadianCoinImages = [
+    createCanadianCoinImage('5¢', '#a7adb1', '#f4f4ef'),
+    createCanadianCoinImage('10¢', '#aab0b4', '#f4f4ef'),
+    createCanadianCoinImage('25¢', '#b6bcc0', '#f4f4ef'),
+    createCanadianCoinImage('50¢', '#aeb4b6', '#f4f4ef'),
+    createCanadianCoinImage('$1', '#c8a448', '#fff2bf'),
+    createCanadianCoinImage('$2', '#c8a448', '#fff2bf', '#adb4b5')
+  ];
   confetti = Array.from({ length: 60 }, () => ({
     x: random(width),
     y: random(height),
@@ -142,108 +151,103 @@ function drawHome() {
     'EAST ASIA',
     'Currency: Japanese yen (JPY)',
     ['1 yen', '5 yen', '10 yen', '50 yen', '100 yen', '500 yen'],
-    375
+    300
+  );
+  drawCountryCard(
+    'CA',
+    'Canada',
+    'NORTH AMERICA',
+    'Currency: Canadian dollar (CAD)',
+    ['Nickel', 'Dime', 'Quarter', '50-cent', 'Loonie', 'Toonie'],
+    430
   );
 
   const canStart = selectedCountries.length > 0;
   fill(canStart ? '#526f54' : '#b5b9ad');
   noStroke();
-  rect(470, 582, 340, 58, 16);
+  rect(470, 574, 340, 58, 16);
   fill('#ffffff');
   textAlign(CENTER, CENTER);
   textStyle(BOLD);
   textSize(17);
-  text('Start sorting  →', 640, 611);
+  text('Start sorting  →', 640, 603);
 }
 
 function drawCountryCard(countryId, name, region, currency, coinLabels, y) {
   const cardX = 235;
   const cardWidth = 810;
-  const cardHeight = 180;
+  const cardHeight = 115;
   const isSelected = selectedCountries.includes(countryId);
 
   fill(0, 0, 0, 15);
-  rect(cardX + 3, y + 5, cardWidth, cardHeight, 18);
+  rect(cardX + 3, y + 4, cardWidth, cardHeight, 14);
   fill('#fffefa');
   stroke(isSelected ? '#668065' : '#d8d8ca');
   strokeWeight(isSelected ? 2 : 1);
-  rect(cardX, y, cardWidth, cardHeight, 18);
+  rect(cardX, y, cardWidth, cardHeight, 14);
   noStroke();
 
   fill('#f0f1e8');
-  rect(cardX + 18, y + 14, 155, 152, 14);
+  rect(cardX + 12, y + 10, 124, 95, 12);
   if (countryId === 'US') {
-    drawUSFlag(cardX + 49, y + 31);
+    drawUSFlag(cardX + 28, y + 15);
+  } else if (countryId === 'JP') {
+    drawJapanFlag(cardX + 28, y + 15);
   } else {
-    drawJapanFlag(cardX + 49, y + 31);
+    drawCanadaFlag(cardX + 28, y + 15);
   }
 
   fill('#73816d');
   textAlign(CENTER, CENTER);
   textStyle(BOLD);
-  textSize(10);
-  text(region, cardX + 95, y + 111);
-  fill('#394b3b');
-  textSize(14);
-  text(name, cardX + 95, y + 133);
+  textSize(9);
+  text(region, cardX + 74, y + 82);
 
   fill('#374638');
   textAlign(LEFT, CENTER);
   textStyle(BOLD);
-  textSize(21);
-  text(name, cardX + 195, y + 34);
+  textSize(19);
+  text(name, cardX + 155, y + 25);
   fill('#7a8274');
   textStyle(NORMAL);
-  textSize(12);
-  text('Sort familiar coins by name and value.', cardX + 195, y + 57);
+  textSize(11);
+  text(currency, cardX + 155, y + 47);
 
   if (isSelected) {
     fill('#668065');
-    rect(cardX + cardWidth - 156, y + 20, 132, 34, 17);
+    rect(cardX + cardWidth - 145, y + 12, 122, 30, 15);
     fill('#ffffff');
     textAlign(CENTER, CENTER);
     textStyle(BOLD);
-    textSize(11);
-    text('✓  SELECTED', cardX + cardWidth - 90, y + 37);
+    textSize(10);
+    text('✓  SELECTED', cardX + cardWidth - 84, y + 27);
   } else {
     noFill();
     stroke('#b9beaf');
     strokeWeight(1.5);
-    rect(cardX + cardWidth - 156, y + 20, 132, 34, 17);
+    rect(cardX + cardWidth - 145, y + 12, 122, 30, 15);
     noStroke();
     fill('#697365');
     textAlign(CENTER, CENTER);
     textStyle(BOLD);
-    textSize(11);
-    text('＋  SELECT', cardX + cardWidth - 90, y + 37);
+    textSize(10);
+    text('＋  SELECT', cardX + cardWidth - 84, y + 27);
   }
 
-  fill('#9a9d8e');
-  textAlign(LEFT, CENTER);
-  textStyle(BOLD);
-  textSize(10);
-  text('COINS IN THIS SET', cardX + 195, y + 82);
-
-  const chipX = cardX + 195;
-  const chipY = y + 94;
-  const chipWidth = 79;
-  const chipGap = 8;
+  const chipX = cardX + 155;
+  const chipY = y + 66;
+  const chipWidth = 70;
+  const chipGap = 5;
   for (let i = 0; i < coinLabels.length; i++) {
     let x = chipX + i * (chipWidth + chipGap);
     fill('#f4f2e9');
-    rect(x, chipY, chipWidth, 38, 9);
+    rect(x, chipY, chipWidth, 32, 8);
     fill('#53644f');
     textAlign(CENTER, CENTER);
     textStyle(BOLD);
-    textSize(10);
-    text(coinLabels[i], x + chipWidth / 2, chipY + 19);
+    textSize(9);
+    text(coinLabels[i], x + chipWidth / 2, chipY + 16);
   }
-
-  fill('#9a9d8e');
-  textAlign(LEFT, CENTER);
-  textStyle(NORMAL);
-  textSize(11);
-  text(currency, cardX + 195, y + 155);
 }
 
 function drawUSFlag(x, y) {
@@ -273,6 +277,71 @@ function drawJapanFlag(x, y) {
   noStroke();
   fill('#bc4c4c');
   ellipse(x + 46, y + 29, 26, 26);
+}
+
+function drawCanadaFlag(x, y) {
+  fill('#ffffff');
+  stroke('#e3e3df');
+  strokeWeight(1);
+  rect(x, y, 92, 58, 4);
+  noStroke();
+  fill('#bc343d');
+  rect(x, y, 23, 58);
+  rect(x + 69, y, 23, 58);
+  drawMapleLeaf(drawingContext, x + 46, y + 29, 0.75, '#bc343d');
+}
+
+function createCanadianCoinImage(denomination, outerColor, detailColor, innerColor) {
+  const coin = createGraphics(128, 128);
+  coin.clear();
+  coin.noStroke();
+  coin.fill(outerColor);
+  coin.ellipse(64, 64, 118, 118);
+
+  if (innerColor) {
+    coin.fill(innerColor);
+    coin.ellipse(64, 64, 76, 76);
+  }
+
+  coin.noFill();
+  coin.stroke(detailColor);
+  coin.strokeWeight(3);
+  coin.ellipse(64, 64, 105, 105);
+  coin.strokeWeight(1);
+  coin.ellipse(64, 64, 94, 94);
+
+  coin.noStroke();
+  coin.fill(detailColor);
+  coin.textAlign(CENTER, CENTER);
+  coin.textStyle(BOLD);
+  coin.textSize(12);
+  coin.text('CANADA', 64, 32);
+  drawMapleLeaf(coin.drawingContext, 64, 61, 0.9, detailColor);
+  coin.textSize(16);
+  coin.text(denomination, 64, 94);
+  return coin;
+}
+
+function drawMapleLeaf(context, x, y, scale, colorValue) {
+  const points = [
+    [0, -16], [4, -9], [11, -12], [9, -4],
+    [17, -2], [11, 4], [13, 11], [4, 9],
+    [0, 16], [-4, 9], [-13, 11], [-11, 4],
+    [-17, -2], [-9, -4], [-11, -12], [-4, -9]
+  ];
+
+  context.save();
+  context.translate(x, y);
+  context.scale(scale, scale);
+  context.beginPath();
+  context.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) {
+    context.lineTo(points[i][0], points[i][1]);
+  }
+  context.closePath();
+  context.fillStyle = colorValue;
+  context.fill();
+  context.restore();
 }
 
 function drawHeader() {
@@ -308,8 +377,11 @@ function drawHeader() {
 
   fill(62, 82, 108);
   textAlign(RIGHT, CENTER);
-  textSize(15);
-  text('STAGE ' + stageNumber, 1170, 58);
+  textSize(13);
+  text('STAGE ' + stageNumber, 985, 58);
+
+  drawButton('Back', 1000, 38, 88, 40, false);
+  drawButton('Home', 1098, 38, 126, 40, true);
 }
 
 function drawGame() {
@@ -456,6 +528,17 @@ function loadStage(number) {
 }
 
 function getCountryCoinSet(countryId) {
+  if (countryId === 'CA') {
+    return [
+      { name: 'Canadian Nickel', slotName: 'NICKEL', value: '5 CENTS', image: canadianCoinImages[0], width: 80, height: 80, x: 365, y: 457, accent: '#728497' },
+      { name: 'Canadian Dime', slotName: 'DIME', value: '10 CENTS', image: canadianCoinImages[1], width: 85, height: 85, x: 500, y: 452, accent: '#5a91be' },
+      { name: 'Canadian Quarter', slotName: 'QUARTER', value: '25 CENTS', image: canadianCoinImages[2], width: 90, height: 90, x: 645, y: 452, accent: '#5b9f81' },
+      { name: 'Canadian 50 Cent Coin', slotName: '50 CENT COIN', value: '50 CENTS', image: canadianCoinImages[3], width: 95, height: 95, x: 800, y: 452, accent: '#859a9a' },
+      { name: 'Loonie', slotName: 'LOONIE', value: '1 DOLLAR', image: canadianCoinImages[4], width: 100, height: 100, x: 440, y: 452, accent: '#b49149' },
+      { name: 'Toonie', slotName: 'TOONIE', value: '2 DOLLARS', image: canadianCoinImages[5], width: 100, height: 100, x: 740, y: 452, accent: '#b97543' }
+    ];
+  }
+
   if (countryId === 'JP') {
     return [
       { name: 'One Yen Coin', slotName: '1 YEN COIN', value: '1 YEN', image: oneYenImage, width: 80, height: 80, x: 365, y: 457, accent: '#859a9a' },
@@ -483,12 +566,14 @@ function mousePressed() {
   if (screen === 'home') {
     if (isPointInButton(mouseX, mouseY, 52, 29, 160, 38)) {
       window.location.assign('../index.html');
-    } else if (isPointInButton(mouseX, mouseY, 235, 180, 810, 180)) {
+    } else if (isPointInButton(mouseX, mouseY, 235, 170, 810, 115)) {
       selectedCountries = selectedCountries[0] === 'US' ? [] : ['US'];
-    } else if (isPointInButton(mouseX, mouseY, 235, 375, 810, 180)) {
+    } else if (isPointInButton(mouseX, mouseY, 235, 300, 810, 115)) {
       selectedCountries = selectedCountries[0] === 'JP' ? [] : ['JP'];
+    } else if (isPointInButton(mouseX, mouseY, 235, 430, 810, 115)) {
+      selectedCountries = selectedCountries[0] === 'CA' ? [] : ['CA'];
     } else if (
-      isPointInButton(mouseX, mouseY, 470, 582, 340, 58) &&
+      isPointInButton(mouseX, mouseY, 470, 574, 340, 58) &&
       selectedCountries.length > 0
     ) {
       loadStage(1);
@@ -496,8 +581,14 @@ function mousePressed() {
     return;
   }
 
-  if (isPointInButton(mouseX, mouseY, 1192, 38, 42, 40)) {
+  if (isPointInButton(mouseX, mouseY, 1098, 38, 126, 40)) {
+    window.location.assign('../index.html');
+    return;
+  }
+
+  if (isPointInButton(mouseX, mouseY, 1000, 38, 88, 40)) {
     screen = 'home';
+    draggedCoin = null;
     return;
   }
 
