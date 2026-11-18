@@ -4,17 +4,24 @@ let dimeImage;
 let quarterImage;
 let fiftyCentImage;
 let dollarCoinImage;
+let oneYenImage;
+let fiveYenImage;
+let tenYenImage;
+let fiftyYenImage;
+let oneHundredYenImage;
+let fiveHundredYenImage;
 let victorySound;
 let confetti = [];
 
 let stageNumber = 1;
 let stageCoins = [];
 let stageSlots = [];
-let screen = 'playing';
+let screen = 'home';
 let missedDrops = 0;
 let draggedCoin = null;
 let dragOffsetX = 0;
 let dragOffsetY = 0;
+let selectedCountries = ['US'];
 
 const canvasWidth = 1280;
 const canvasHeight = 670;
@@ -26,6 +33,12 @@ function preload() {
   quarterImage = loadImage('images/quarter.png');
   fiftyCentImage = loadImage('images/50 cents.png');
   dollarCoinImage = loadImage('images/dollar coin.png');
+  oneYenImage = loadImage('images/1 yen.png');
+  fiveYenImage = loadImage('images/5 yen.png');
+  tenYenImage = loadImage('images/10 yen.png');
+  fiftyYenImage = loadImage('images/50 yen.png');
+  oneHundredYenImage = loadImage('images/100 yen.png');
+  fiveHundredYenImage = loadImage('images/500 yen.png');
   victorySound = loadSound('sound effects/yay victory sound.mp3');
 }
 
@@ -48,10 +61,14 @@ function setup() {
       screen = 'victory';
     }
   });
-  loadStage(1);
 }
 
 function draw() {
+  if (screen === 'home') {
+    drawHome();
+    return;
+  }
+
   background(234, 242, 250);
   drawHeader();
   drawGame();
@@ -69,6 +86,193 @@ function draw() {
   if (screen === 'celebrating' || screen === 'victory') {
     drawConfetti();
   }
+}
+
+function drawHome() {
+  background('#f5f3ed');
+  noStroke();
+  fill('#ece8dc');
+  ellipse(78, 70, 260, 260);
+  fill('#e9eee5');
+  ellipse(1200, 620, 340, 340);
+
+  fill('#fffefa');
+  stroke('#d8d8ca');
+  strokeWeight(1);
+  rect(52, 29, 160, 38, 12);
+  noStroke();
+  fill('#53644f');
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(12);
+  text('←  MAIN MENU', 132, 48);
+
+  /*fill('#455b47');
+  textAlign(LEFT, CENTER);
+  textStyle(BOLD);
+  textSize(18);
+  text('COIN CLUB', 240, 48);*/
+  fill('#8a927f');
+  textAlign(RIGHT, CENTER);
+  textStyle(NORMAL);
+  textSize(12);
+  text('LEARN  •  PLAY  •  SORT', 1208, 48);
+
+  fill('#344737');
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(38);
+  text('Every coin has a place.', 640, 111);
+  fill('#7a8274');
+  textStyle(NORMAL);
+  textSize(16);
+  text('Choose a country and get ready to sort.', 640, 151);
+
+  drawCountryCard(
+    'US',
+    'United States',
+    'NORTH AMERICA',
+    'Currency: U.S. dollar (USD)',
+    ['Penny', 'Nickel', 'Dime', 'Quarter', 'Half dollar', 'Dollar'],
+    180
+  );
+  drawCountryCard(
+    'JP',
+    'Japan',
+    'EAST ASIA',
+    'Currency: Japanese yen (JPY)',
+    ['1 yen', '5 yen', '10 yen', '50 yen', '100 yen', '500 yen'],
+    375
+  );
+
+  const canStart = selectedCountries.length > 0;
+  fill(canStart ? '#526f54' : '#b5b9ad');
+  noStroke();
+  rect(470, 582, 340, 58, 16);
+  fill('#ffffff');
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(17);
+  text('Start sorting  →', 640, 611);
+}
+
+function drawCountryCard(countryId, name, region, currency, coinLabels, y) {
+  const cardX = 235;
+  const cardWidth = 810;
+  const cardHeight = 180;
+  const isSelected = selectedCountries.includes(countryId);
+
+  fill(0, 0, 0, 15);
+  rect(cardX + 3, y + 5, cardWidth, cardHeight, 18);
+  fill('#fffefa');
+  stroke(isSelected ? '#668065' : '#d8d8ca');
+  strokeWeight(isSelected ? 2 : 1);
+  rect(cardX, y, cardWidth, cardHeight, 18);
+  noStroke();
+
+  fill('#f0f1e8');
+  rect(cardX + 18, y + 14, 155, 152, 14);
+  if (countryId === 'US') {
+    drawUSFlag(cardX + 49, y + 31);
+  } else {
+    drawJapanFlag(cardX + 49, y + 31);
+  }
+
+  fill('#73816d');
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(10);
+  text(region, cardX + 95, y + 111);
+  fill('#394b3b');
+  textSize(14);
+  text(name, cardX + 95, y + 133);
+
+  fill('#374638');
+  textAlign(LEFT, CENTER);
+  textStyle(BOLD);
+  textSize(21);
+  text(name, cardX + 195, y + 34);
+  fill('#7a8274');
+  textStyle(NORMAL);
+  textSize(12);
+  text('Sort familiar coins by name and value.', cardX + 195, y + 57);
+
+  if (isSelected) {
+    fill('#668065');
+    rect(cardX + cardWidth - 156, y + 20, 132, 34, 17);
+    fill('#ffffff');
+    textAlign(CENTER, CENTER);
+    textStyle(BOLD);
+    textSize(11);
+    text('✓  SELECTED', cardX + cardWidth - 90, y + 37);
+  } else {
+    noFill();
+    stroke('#b9beaf');
+    strokeWeight(1.5);
+    rect(cardX + cardWidth - 156, y + 20, 132, 34, 17);
+    noStroke();
+    fill('#697365');
+    textAlign(CENTER, CENTER);
+    textStyle(BOLD);
+    textSize(11);
+    text('＋  SELECT', cardX + cardWidth - 90, y + 37);
+  }
+
+  fill('#9a9d8e');
+  textAlign(LEFT, CENTER);
+  textStyle(BOLD);
+  textSize(10);
+  text('COINS IN THIS SET', cardX + 195, y + 82);
+
+  const chipX = cardX + 195;
+  const chipY = y + 94;
+  const chipWidth = 79;
+  const chipGap = 8;
+  for (let i = 0; i < coinLabels.length; i++) {
+    let x = chipX + i * (chipWidth + chipGap);
+    fill('#f4f2e9');
+    rect(x, chipY, chipWidth, 38, 9);
+    fill('#53644f');
+    textAlign(CENTER, CENTER);
+    textStyle(BOLD);
+    textSize(10);
+    text(coinLabels[i], x + chipWidth / 2, chipY + 19);
+  }
+
+  fill('#9a9d8e');
+  textAlign(LEFT, CENTER);
+  textStyle(NORMAL);
+  textSize(11);
+  text(currency, cardX + 195, y + 155);
+}
+
+function drawUSFlag(x, y) {
+  noStroke();
+  fill('#ffffff');
+  rect(x, y, 92, 58, 4);
+  const stripeHeight = 58 / 7;
+  for (let i = 0; i < 7; i++) {
+    fill(i % 2 === 0 ? '#bd4c49' : '#ffffff');
+    rect(x, y + i * stripeHeight, 92, stripeHeight);
+  }
+  fill('#38527b');
+  rect(x, y, 40, 31, 3);
+  fill('#ffffff');
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      ellipse(x + 7 + col * 8, y + 7 + row * 8, 2.5, 2.5);
+    }
+  }
+}
+
+function drawJapanFlag(x, y) {
+  fill('#ffffff');
+  stroke('#e3e3df');
+  strokeWeight(1);
+  rect(x, y, 92, 58, 4);
+  noStroke();
+  fill('#bc4c4c');
+  ellipse(x + 46, y + 29, 26, 26);
 }
 
 function drawHeader() {
@@ -95,7 +299,7 @@ function drawHeader() {
   textAlign(LEFT, CENTER);
   textStyle(BOLD);
   textSize(15);
-  text('COIN SORTING', 65, 58);
+  text('COIN CLUB', 65, 58);
 
   fill(27, 52, 81);
   textAlign(CENTER, CENTER);
@@ -212,39 +416,17 @@ function loadStage(number) {
   missedDrops = 0;
   draggedCoin = null;
 
-  let definitions = number === 1
-    ? {
-      slots: [
-        { name: 'PENNY', value: '1 CENT', accent: '#c16f4b' },
-        { name: 'NICKEL', value: '5 CENTS', accent: '#728497' },
-        { name: 'DIME', value: '10 CENTS', accent: '#5a91be' },
-        { name: 'QUARTER', value: '25 CENTS', accent: '#5b9f81' }
-      ],
-      coins: [
-        { name: 'Penny', image: pennyImage, width: 80, height: 80, x: 365, y: 457 },
-        { name: 'Nickel', image: nickelImage, width: 90, height: 90, x: 500, y: 452 },
-        { name: 'Dime', image: dimeImage, width: 70, height: 70, x: 645, y: 462 },
-        { name: 'Quarter', image: quarterImage, width: 110, height: 110, x: 800, y: 442 }
-      ]
-    }
-    : {
-      slots: [
-        { name: 'PENNY', value: '1 CENT', accent: '#c16f4b' },
-        { name: 'NICKEL', value: '5 CENTS', accent: '#728497' },
-        { name: 'DIME', value: '10 CENTS', accent: '#5a91be' },
-        { name: 'QUARTER', value: '25 CENTS', accent: '#5b9f81' },
-        { name: '50 CENT COIN', value: '50 CENTS', accent: '#5a91be' },
-        ...(number >= 3 ? [{ name: '1 DOLLAR COIN', value: '1 DOLLAR', accent: '#5b9f81' }] : [])
-      ],
-      coins: [
-        { name: 'Penny', image: pennyImage, width: 80, height: 80, x: 0, y: 457 },
-        { name: 'Nickel', image: nickelImage, width: 90, height: 90, x: 0, y: 452 },
-        { name: 'Dime', image: dimeImage, width: 70, height: 70, x: 0, y: 462 },
-        { name: 'Quarter', image: quarterImage, width: 110, height: 110, x: 0, y: 442 },
-        { name: '50 Cent Coin', image: fiftyCentImage, width: 100, height: 100, x: 440, y: 452 },
-        ...(number >= 3 ? [{ name: '1 Dollar Coin', image: dollarCoinImage, width: 100, height: 100, x: 740, y: 452 }] : [])
-      ]
-    };
+  let countryId = selectedCountries[0] || 'US';
+  let coinCount = number === 1 ? 4 : number === 2 ? 5 : 6;
+  let coins = getCountryCoinSet(countryId).slice(0, coinCount);
+  let definitions = {
+    slots: coins.map((coin) => ({
+      name: coin.slotName,
+      value: coin.value,
+      accent: coin.accent
+    })),
+    coins
+  };
 
   let slotWidth = definitions.slots.length > 4 ? 185 : 220;
   let slotHeight = 145;
@@ -284,11 +466,49 @@ function loadStage(number) {
   });
 }
 
+function getCountryCoinSet(countryId) {
+  if (countryId === 'JP') {
+    return [
+      { name: 'One Yen Coin', slotName: '1 YEN COIN', value: '1 YEN', image: oneYenImage, width: 80, height: 80, x: 365, y: 457, accent: '#859a9a' },
+      { name: 'Five Yen Coin', slotName: '5 YEN COIN', value: '5 YEN', image: fiveYenImage, width: 90, height: 90, x: 500, y: 452, accent: '#b49149' },
+      { name: 'Ten Yen Coin', slotName: '10 YEN COIN', value: '10 YEN', image: tenYenImage, width: 90, height: 90, x: 645, y: 452, accent: '#b97543' },
+      { name: 'Fifty Yen Coin', slotName: '50 YEN COIN', value: '50 YEN', image: fiftyYenImage, width: 90, height: 90, x: 800, y: 452, accent: '#778b9c' },
+      { name: 'One Hundred Yen Coin', slotName: '100 YEN COIN', value: '100 YEN', image: oneHundredYenImage, width: 100, height: 100, x: 440, y: 452, accent: '#8797a0' },
+      { name: 'Five Hundred Yen Coin', slotName: '500 YEN COIN', value: '500 YEN', image: fiveHundredYenImage, width: 100, height: 100, x: 740, y: 452, accent: '#a5a18e' }
+    ];
+  }
+
+  return [
+    { name: 'Penny', slotName: 'PENNY', value: '1 CENT', image: pennyImage, width: 80, height: 80, x: 365, y: 457, accent: '#c16f4b' },
+    { name: 'Nickel', slotName: 'NICKEL', value: '5 CENTS', image: nickelImage, width: 90, height: 90, x: 500, y: 452, accent: '#728497' },
+    { name: 'Dime', slotName: 'DIME', value: '10 CENTS', image: dimeImage, width: 70, height: 70, x: 645, y: 462, accent: '#5a91be' },
+    { name: 'Quarter', slotName: 'QUARTER', value: '25 CENTS', image: quarterImage, width: 110, height: 110, x: 800, y: 442, accent: '#5b9f81' },
+    { name: '50 Cent Coin', slotName: '50 CENT COIN', value: '50 CENTS', image: fiftyCentImage, width: 100, height: 100, x: 440, y: 452, accent: '#5a91be' },
+    { name: '1 Dollar Coin', slotName: '1 DOLLAR COIN', value: '1 DOLLAR', image: dollarCoinImage, width: 100, height: 100, x: 740, y: 452, accent: '#5b9f81' }
+  ];
+}
+
 function mousePressed() {
   userStartAudio();
 
+  if (screen === 'home') {
+    if (isPointInButton(mouseX, mouseY, 52, 29, 160, 38)) {
+      window.location.assign('../index.html');
+    } else if (isPointInButton(mouseX, mouseY, 235, 180, 810, 180)) {
+      selectedCountries = selectedCountries[0] === 'US' ? [] : ['US'];
+    } else if (isPointInButton(mouseX, mouseY, 235, 375, 810, 180)) {
+      selectedCountries = selectedCountries[0] === 'JP' ? [] : ['JP'];
+    } else if (
+      isPointInButton(mouseX, mouseY, 470, 582, 340, 58) &&
+      selectedCountries.length > 0
+    ) {
+      loadStage(1);
+    }
+    return;
+  }
+
   if (isPointInButton(mouseX, mouseY, 1192, 38, 42, 40)) {
-    window.location.assign('../index.html');
+    screen = 'home';
     return;
   }
 
