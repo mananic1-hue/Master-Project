@@ -55,32 +55,6 @@ function draw() {
   textSize(32);
   textStyle(BOLD);
   text("Maze Game", 625, 40);
-
-
-  // =========================
-  // HOME BUTTON
-  // =========================
-  fill(150, 195, 230);
-  stroke(0);
-  strokeWeight(2);
-  rect(1135, 8, 75, 70);
-
-  // Roof
-  fill(150, 195, 230);
-  triangle(
-    1147, 45,
-    1172, 20,
-    1197, 45
-  );
-
-  // House
-  rect(1153, 45, 38, 28);
-
-  // Door
-  fill(150, 195, 230);
-  rect(1167, 58, 10, 15);
-
-
   // =========================
   // MAZE BACKGROUND
   // =========================
@@ -236,26 +210,6 @@ function mouseInCircle(radius) {
 }
 function mousePressed() {
   function mousePressed() {
-
-  // =========================
-  // HOME BUTTON
-  // =========================
-  if (
-    mouseX >= 1135 &&
-    mouseX <= 1210 &&
-    mouseY >= 8 &&
-    mouseY <= 78
-  ) {
-    gameStarted = false;
-    death = false;
-    exit = false;
-    dragging = false;
-    deathCounter = 0;
-    deathSoundPlayed = false;
-    victorySoundPlayed = false;
-    resetPosition();
-    return;
-  }
 
   // Your existing code continues below
   if (death){

@@ -106,17 +106,6 @@ function drawHeader() {
   textAlign(RIGHT, CENTER);
   textSize(15);
   text('STAGE ' + stageNumber, 1170, 58);
-
-  fill(255, 255, 255, 110);
-  stroke(160, 177, 197);
-  strokeWeight(1);
-  rect(1192, 38, 42, 40, 9);
-  noStroke();
-  fill(38, 58, 82);
-  triangle(1200, 56, 1213, 45, 1226, 56);
-  rect(1203, 54, 20, 16, 2);
-  fill(198, 217, 241);
-  rect(1210, 61, 6, 9, 1);
 }
 
 function drawGame() {
@@ -286,11 +275,6 @@ function loadStage(number) {
 
 function mousePressed() {
   userStartAudio();
-
-  if (isPointInButton(mouseX, mouseY, 1192, 38, 42, 40)) {
-    window.location.assign('../index.html');
-    return;
-  }
 
   if (screen === 'victory') {
     for (let button of getVictoryButtons()) {
