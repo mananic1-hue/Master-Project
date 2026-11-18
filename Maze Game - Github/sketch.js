@@ -57,30 +57,25 @@ function draw() {
   text("Maze Game", 625, 40);
 
 
-  // =========================
-  // HOME BUTTON
-  // =========================
-  fill(150, 195, 230);
-  stroke(0);
-  strokeWeight(2);
-  rect(1135, 8, 75, 70);
+// HOME BUTTON
+fill(150, 195, 230);
+stroke(0);
+strokeWeight(2);
 
-  // Roof
-  fill(150, 195, 230);
-  triangle(
-    1147, 45,
-    1172, 20,
-    1197, 45
-  );
+rect(1195, 5, 75, 75);
 
-  // House
-  rect(1153, 45, 38, 28);
+// Roof
+triangle(
+  1207, 45,
+  1232, 20,
+  1257, 45
+);
 
-  // Door
-  fill(150, 195, 230);
-  rect(1167, 58, 10, 15);
+// House
+rect(1213, 45, 38, 28);
 
-
+// Door
+rect(1227, 58, 10, 15);
   // =========================
   // MAZE BACKGROUND
   // =========================
@@ -234,28 +229,34 @@ function mouseInCircle(radius) {
   // Only start dragging if we clicked the emoji
  
 }
-function mousePressed() {
-  function mousePressed() {
 
+  function mousePressed() {
+  let scaleX = width / canvas.getBoundingClientRect().width;
+  let scaleY = height / canvas.getBoundingClientRect().height;
+
+  let mx = mouseX * scaleX;
+  let my = mouseY * scaleY;
   // =========================
   // HOME BUTTON
   // =========================
-  if (
-    mouseX >= 1135 &&
-    mouseX <= 1210 &&
-    mouseY >= 8 &&
-    mouseY <= 78
-  ) {
-    gameStarted = false;
-    death = false;
-    exit = false;
-    dragging = false;
-    deathCounter = 0;
-    deathSoundPlayed = false;
-    victorySoundPlayed = false;
-    resetPosition();
-    return;
-  }
+      if(
+        mx >= 1195 &&
+        mx <= 1270 &&
+        my >= 5 &&
+        my <= 80
+      ){
+
+      gameStarted = false;
+      death = false;
+      exit = false;
+      dragging = false;
+      deathCounter = 0;
+      firstDrag = false;
+      deathSoundPlayed = false;
+      victorySoundPlayed = false;
+      resetPosition();
+      return;
+    }
 
   // Your existing code continues below
   if (death){
@@ -267,7 +268,7 @@ function mousePressed() {
     }
     return;
   }
-}
+
   if (death){
     let d = dist(mouseX, mouseY, 520, 410);
     if (d < 36) {
@@ -302,12 +303,12 @@ if(!gameStarted) {
   if (mouseInCircle(dragRadius)) {
     dragging = true;
   }
-
-}
+} 
 function mouseDragged() {
   if (dragging) {
     emojiX = mouseX;
     emojiY = mouseY;
+
   }
 }
 
