@@ -3,59 +3,271 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Games</title>
+    <title>Choose a Game</title>
     <style>
+      :root {
+        color-scheme: light;
+        font-family: system-ui, sans-serif;
+        color: #17243b;
+        background: #f1f5fb;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
       body {
         min-height: 100vh;
         margin: 0;
-        display: grid;
-        place-items: center;
-        background: #f3f4f6;
-        color: #172033;
-        font-family: system-ui, sans-serif;
+        padding: 48px 24px;
+        background:
+          radial-gradient(ellipse at 12% 8%, #dceaff 0, transparent 38%),
+          radial-gradient(ellipse at 91% 87%, #e1f3eb 0, transparent 34%),
+          #f5f7fb;
       }
 
       main {
-        width: min(90%, 640px);
-        padding: 2rem 0;
+        width: min(1080px, 100%);
+        margin: 0 auto;
+      }
+
+      header {
+        margin-bottom: 30px;
+        text-align: center;
+      }
+
+      .eyebrow {
+        display: inline-block;
+        margin-bottom: 10px;
+        color: #526b8b;
+        font-size: 0.78rem;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
       }
 
       h1 {
-        margin-top: 0;
+        margin: 0;
+        font-size: clamp(2rem, 5vw, 3.2rem);
+        letter-spacing: -0.045em;
+      }
+
+      header p {
+        margin: 10px 0 0;
+        color: #63718a;
+        font-size: 1.05rem;
       }
 
       nav {
         display: grid;
-        gap: 1rem;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 18px;
       }
 
-      a {
-        padding: 1.25rem;
-        border: 1px solid #d5dae3;
-        border-radius: 0.75rem;
-        background: white;
+      .game-card {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid #dfe5ef;
+        border-radius: 20px;
+        background: #fff;
         color: inherit;
-        font-size: 1.25rem;
-        font-weight: 600;
         text-decoration: none;
+        box-shadow: 0 8px 24px rgb(34 54 88 / 7%);
+        transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
       }
 
-      a:hover,
-      a:focus-visible {
-        border-color: #5268d8;
-        outline: 2px solid #5268d8;
-        outline-offset: 2px;
+      .game-card:hover {
+        transform: translateY(-5px);
+        border-color: var(--accent);
+        box-shadow: 0 16px 32px rgb(34 54 88 / 14%);
+      }
+
+      .game-card:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 4px;
+      }
+
+      .game-art {
+        display: grid;
+        min-height: 174px;
+        place-items: center;
+        background: var(--art-background);
+      }
+
+      .game-art svg {
+        width: 142px;
+        height: 128px;
+        overflow: visible;
+      }
+
+      .game-copy {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        padding: 18px;
+      }
+
+      .game-copy h2 {
+        margin: 0;
+        font-size: 1.14rem;
+      }
+
+      .game-copy p {
+        flex: 1;
+        margin: 8px 0 20px;
+        color: #68758c;
+        font-size: 0.91rem;
+        line-height: 1.5;
+      }
+
+      .play-link {
+        color: var(--accent);
+        font-size: 0.9rem;
+        font-weight: 800;
+      }
+
+      .typing {
+        --accent: #6a52c7;
+        --art-background: #f0edff;
+      }
+
+      .maze {
+        --accent: #287c68;
+        --art-background: #e7f6ef;
+      }
+
+      .coins {
+        --accent: #ad7416;
+        --art-background: #fff4d9;
+      }
+
+      .football {
+        --accent: #277451;
+        --art-background: #e4f3e7;
+      }
+
+      @media (max-width: 850px) {
+        nav {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 480px) {
+        body {
+          padding: 32px 18px;
+        }
+
+        nav {
+          grid-template-columns: 1fr;
+          gap: 14px;
+        }
+
+        .game-card {
+          display: grid;
+          grid-template-columns: 120px minmax(0, 1fr);
+        }
+
+        .game-art {
+          min-height: 100%;
+        }
+
+        .game-art svg {
+          width: 100px;
+          height: 96px;
+        }
+
+        .game-copy {
+          padding: 15px;
+        }
+
+        .game-copy p {
+          margin-bottom: 12px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .game-card {
+          transition: none;
+        }
       }
     </style>
   </head>
   <body>
     <main>
-      <h1>Choose a game</h1>
+      <header>
+        <span class="eyebrow">Pick your next challenge</span>
+        <h1>Choose a game</h1>
+        <p>Learn, explore, and play. Which one will you try?</p>
+      </header>
+
       <nav aria-label="Games">
-        <a href="./Typing%20Game%20-%20GitHub/index.html">Typing Game</a>
-        <a href="./Maze%20Game%20-%20Github/index.html">Maze Game</a>
-        <a href="./Coin%20Sorting%20-%20Github/index.html">Coin Sorting</a>
-        <a href="./Penny%20Football%20-%20Github/index.html">Penny Football</a>
+        <a class="game-card typing" href="./Typing%20Game%20-%20GitHub/index.html">
+          <span class="game-art" aria-hidden="true">
+            <svg viewBox="0 0 160 140" fill="none">
+              <rect x="17" y="31" width="126" height="82" rx="14" fill="#fff" stroke="#6a52c7" stroke-width="5"/>
+              <path d="M37 53h10m12 0h10m12 0h10m12 0h10m12 0h10M37 72h10m12 0h10m12 0h10m12 0h10m12 0h10M44 91h72" stroke="#9c8ce4" stroke-width="8" stroke-linecap="round"/>
+              <circle cx="80" cy="18" r="6" fill="#6a52c7"/>
+            </svg>
+          </span>
+          <span class="game-copy">
+            <h2>Typing Game</h2>
+            <p>Practice your keys, build speed, and take a typing test.</p>
+            <span class="play-link">Play game <span aria-hidden="true">→</span></span>
+          </span>
+        </a>
+
+        <a class="game-card maze" href="./Maze%20Game%20-%20Github/index.html">
+          <span class="game-art" aria-hidden="true">
+            <svg viewBox="0 0 160 140" fill="none">
+              <rect x="20" y="17" width="120" height="106" rx="15" fill="#fff" stroke="#287c68" stroke-width="5"/>
+              <path d="M45 42h24v20H50v28h22m17-48v19h24v28h-20v17M69 42v-9m47 9h-5m-42 48v18m44-20h7" stroke="#83c9ad" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="44" cy="42" r="7" fill="#287c68"/>
+              <path d="M116 99l8 13h-16l8-13Z" fill="#f3a64a"/>
+            </svg>
+          </span>
+          <span class="game-copy">
+            <h2>Maze Game</h2>
+            <p>Find your way through the maze and reach the exit.</p>
+            <span class="play-link">Play game <span aria-hidden="true">→</span></span>
+          </span>
+        </a>
+
+        <a class="game-card coins" href="./Coin%20Sorting%20-%20Github/index.html">
+          <span class="game-art" aria-hidden="true">
+            <svg viewBox="0 0 160 140" fill="none">
+              <ellipse cx="57" cy="100" rx="30" ry="12" fill="#d79c32"/>
+              <path d="M27 81v19c0 7 13 12 30 12s30-5 30-12V81" fill="#f5c65e" stroke="#ad7416" stroke-width="4"/>
+              <ellipse cx="57" cy="81" rx="30" ry="12" fill="#ffe29a" stroke="#ad7416" stroke-width="4"/>
+              <circle cx="105" cy="56" r="29" fill="#f5c65e" stroke="#ad7416" stroke-width="5"/>
+              <circle cx="105" cy="56" r="20" stroke="#ffe8ad" stroke-width="4"/>
+              <path d="M105 42v28m-8-20c0-5 16-5 16 1 0 7-16 3-16 10 0 6 16 6 16 0" stroke="#ad7416" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="game-copy">
+            <h2>Coin Sorting</h2>
+            <p>Sort the coins by matching each one to its value.</p>
+            <span class="play-link">Play game <span aria-hidden="true">→</span></span>
+          </span>
+        </a>
+
+        <a class="game-card football" href="./Penny%20Football%20-%20Github/index.html">
+          <span class="game-art" aria-hidden="true">
+            <svg viewBox="0 0 160 140" fill="none">
+              <rect x="17" y="22" width="126" height="96" rx="14" fill="#3c9b68"/>
+              <path d="M42 22v96m76-96v96M17 49h17v42H17m126-42h-17v42h17M80 22v96" stroke="#d5f1d8" stroke-width="3"/>
+              <circle cx="80" cy="70" r="17" stroke="#d5f1d8" stroke-width="3"/>
+              <ellipse cx="80" cy="70" rx="15" ry="9" transform="rotate(-25 80 70)" fill="#b95d38" stroke="#fff1d2" stroke-width="3"/>
+              <path d="m75 68 10 5m-7-8-5 10m12-13-5 10" stroke="#fff1d2" stroke-width="2"/>
+            </svg>
+          </span>
+          <span class="game-copy">
+            <h2>Penny Football</h2>
+            <p>Flick your penny, outplay your opponent, and score.</p>
+            <span class="play-link">Play game <span aria-hidden="true">→</span></span>
+          </span>
+        </a>
       </nav>
     </main>
   </body>

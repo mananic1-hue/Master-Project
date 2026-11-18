@@ -30,32 +30,38 @@
 
 const CANVAS_W = 1280;
 const CANVAS_H = 670;
-const COMPLETION_MUSIC_BPM = 104;
 const FALLING_KEY_DURATION_MS = 850;
 const typingKeySound = new Audio(
   "./Game Sounds/Assets/mixkit-single-key-type-2533.wav"
 );
 typingKeySound.preload = "auto";
+const BACKGROUND_MUSIC_TRACKS = {
+  launch: "./Game Sounds/Assets/launch.mp3",
+  lesson: "./Game Sounds/Assets/royaltyfreesongs-crimson-horizon-286315.mp3"
+};
+const congratulationsMusicAudio = new Audio(
+  "./Game Sounds/Assets/congratulations.mp3"
+);
+congratulationsMusicAudio.loop = true;
+congratulationsMusicAudio.preload = "auto";
 const backgroundMusicAudio = new Audio(
-  "./Game Sounds/Assets/royaltyfreesongs-crimson-horizon-286315.mp3"
+  BACKGROUND_MUSIC_TRACKS.launch
 );
 backgroundMusicAudio.loop = true;
 backgroundMusicAudio.preload = "auto";
 let musicVolume = 58;
 backgroundMusicAudio.volume = musicVolume / 100;
+congratulationsMusicAudio.volume = musicVolume / 100;
 let gameAudioContext = null;
 let typingKeySoundSource = null;
 let typingKeySoundGain = null;
-let completionMusicTimer = null;
 let completionMusicStarting = false;
 let completionMusicGeneration = 0;
-let completionMusicNextTime = 0;
-let completionMusicStartAfter = 0;
-let completionMusicDelay = null;
-const completionMusicSources = new Set();
+let completionMusicBlocked = false;
 let backgroundMusicStarting = false;
 let backgroundMusicBlocked = false;
 let backgroundMusicGeneration = 0;
+let activeBackgroundMusicTrack = BACKGROUND_MUSIC_TRACKS.launch;
 // Enable input as soon as the tile fits inside the press box, before it settles.
 const FALLING_KEY_READY_FRACTION = 0.76;
 const APPEARANCE_STORAGE_KEY = "typingGameAppearance";
@@ -757,6 +763,7 @@ function loadAppearanceSettings() {
     ) {
       musicVolume = settings.musicVolume;
       backgroundMusicAudio.volume = musicVolume / 100;
+      congratulationsMusicAudio.volume = musicVolume / 100;
     }
     if (
       Number.isFinite(settings.brightnessLevel) &&
@@ -833,23 +840,11 @@ function draw() {
   // Buttons are re-created while drawing; discard last frame's locations so
   // clicks always match the controls currently visible on the active screen.
   hitboxes = [];
-  if (currentScreen === "complete" && !testMode) {
+  if (currentScreen === "complete") {
     stopBackgroundMusic();
-    if (
-      completionMusicTimer === null &&
-      !completionMusicStarting &&
-      completionMusicSources.size === 0
-    ) {
-      startCompletionMusic();
-    }
+    startCompletionMusic();
   } else {
-    if (
-      completionMusicTimer !== null ||
-      completionMusicStarting ||
-      completionMusicSources.size > 0
-    ) {
-      stopCompletionMusic();
-    }
+    stopCompletionMusic();
     startBackgroundMusic();
   }
 
@@ -2562,7 +2557,6 @@ function answerKey(pressedKey) {
         completedLevels[selectedLesson][selectedGroup][selectedSection] = true;
         saveCompletedLevels();
         startCompletionCelebration();
-        completionMusicStartAfter = performance.now() + 300;
       }
       currentScreen = "complete";
     } else {
@@ -2813,230 +2807,81 @@ function playGeneratedTypingKeySound(context, soundTheme = "soft") {
   bodyOscillator.stop(startTime + bodyDuration);
 }
 
-/** Start an upbeat generated melody while the lesson congratulations screen is open. */
+/** Start the separate congratulations track while the result screen is open. */
 function startCompletionMusic() {
-  if (completionMusicTimer !== null || completionMusicStarting) {
-    return;
-  }
-
-  const context = getGameAudioContext();
-  if (!context) {
-    console.error("Web Audio is unavailable; unable to play completion music.");
-    return;
-  }
-  if (performance.now() < completionMusicStartAfter) {
+  if (completionMusicStarting || completionMusicBlocked ||
+      !congratulationsMusicAudio.paused) {
     return;
   }
 
   completionMusicStarting = true;
   const generation = completionMusicGeneration;
-  const beginMusic = () => {
-    if (generation !== completionMusicGeneration || testMode) {
+  congratulationsMusicAudio.currentTime = 0;
+  const playback = congratulationsMusicAudio.play();
+  if (playback) {
+    playback.then(() => {
+      if (generation !== completionMusicGeneration) {
+        if (currentScreen === "complete") {
+          completionMusicStarting = false;
+        } else {
+          stopCompletionMusic();
+        }
+        return;
+      }
       completionMusicStarting = false;
-      return;
-    }
-
-    completionMusicStarting = false;
-    completionMusicNextTime = context.currentTime + 0.1;
-    scheduleCompletionMusicLoop();
-    const loopDurationMs = (60 / COMPLETION_MUSIC_BPM) * 16 * 1000;
-    completionMusicTimer = window.setInterval(
-      scheduleCompletionMusicLoop,
-      loopDurationMs - 100
-    );
-  };
-
-  if (context.state !== "running") {
-    context.resume().then(beginMusic).catch((error) => {
+    }).catch((error) => {
       if (generation === completionMusicGeneration) {
         completionMusicStarting = false;
-        console.error("Unable to start completion music.", error);
+        completionMusicBlocked = true;
+        console.error("Unable to play the congratulations music.", error);
       }
     });
   } else {
-    beginMusic();
+    completionMusicStarting = false;
   }
 }
 
-/** Schedule a warm four-bar melody with a lightly swung plucked accompaniment. */
-function scheduleCompletionMusicLoop() {
-  const context = gameAudioContext;
-  if (!context || context.state !== "running") {
+/** Stop and rewind the congratulations music when leaving the result screen. */
+function stopCompletionMusic() {
+  if (congratulationsMusicAudio.paused && !completionMusicStarting) {
     return;
   }
 
-  const beat = 60 / COMPLETION_MUSIC_BPM;
-  const loopStart = Math.max(
-    context.currentTime + 0.1,
-    completionMusicNextTime
-  );
-  completionMusicNextTime = loopStart + beat * 16;
-  const chords = [
-    [261.63, 329.63, 392],
-    [196, 246.94, 392],
-    [220, 261.63, 329.63],
-    [174.61, 220, 261.63]
-  ];
-  const melody = [
-    523.25, 0, 659.25, 783.99, 0, 659.25, 523.25, 0,
-    587.33, 0, 698.46, 880, 0, 783.99, 698.46, 0,
-    659.25, 0, 783.99, 987.77, 0, 880, 783.99, 0,
-    698.46, 0, 659.25, 587.33, 0, 659.25, 523.25, 0
-  ];
-
-  for (let step = 0; step < melody.length; step++) {
-    if (!melody[step]) continue;
-
-    const hasRestAfter = !melody[step + 1];
-    const swing = step % 2 === 1 ? beat * 0.035 : 0;
-    scheduleCompletionNote(
-      melody[step],
-      loopStart + beat * step * 0.5 + swing,
-      beat * (hasRestAfter ? 0.86 : 0.43),
-      0.058,
-      "pluck"
-    );
-  }
-
-  for (let bar = 0; bar < chords.length; bar++) {
-    const barStart = loopStart + beat * bar * 4;
-    const chord = chords[bar];
-    for (const frequency of chord) {
-      scheduleCompletionNote(
-        frequency,
-        barStart,
-        beat * 3.65,
-        0.009,
-        "pad"
-      );
-    }
-
-    scheduleCompletionNote(
-      chord[0] / 2,
-      barStart,
-      beat * 1.8,
-      0.034,
-      "bass"
-    );
-    scheduleCompletionNote(
-      chord[2] / 2,
-      barStart + beat * 2,
-      beat * 1.7,
-      0.027,
-      "bass"
-    );
-
-    const arpeggio = [chord[2] * 2, chord[1] * 2, chord[0] * 2, chord[1] * 2];
-    for (let step = 0; step < arpeggio.length; step++) {
-      scheduleCompletionNote(
-        arpeggio[step],
-        barStart + beat * (0.5 + step),
-        beat * 0.36,
-        0.014,
-        "pluck"
-      );
-    }
-  }
-}
-
-function scheduleCompletionNote(frequency, startTime, duration, volumeLevel, type) {
-  const context = gameAudioContext;
-  const isPad = type === "pad";
-  const isBass = type === "bass";
-  const noteStart = startTime + (isPad ? 0 : Math.random() * 0.01);
-  const endTime = noteStart + duration;
-  const peakLevel = volumeLevel * (isPad ? 1 : 0.92 + Math.random() * 0.16);
-  const oscillator = context.createOscillator();
-  const filter = context.createBiquadFilter();
-  const volume = context.createGain();
-  const attackTime = isPad
-    ? Math.min(0.24, duration * 0.24)
-    : isBass ? 0.018 : 0.009;
-
-  oscillator.type = isPad || isBass ? "sine" : "triangle";
-  oscillator.frequency.setValueAtTime(frequency, noteStart);
-  oscillator.detune.setValueAtTime(
-    isPad ? 0 : (Math.random() - 0.5) * (isBass ? 4 : 8),
-    noteStart
-  );
-  filter.type = "lowpass";
-  filter.frequency.setValueAtTime(
-    isPad ? 1900 : isBass ? 700 : 5200,
-    noteStart
-  );
-  filter.Q.value = 0.55;
-  volume.gain.setValueAtTime(0.001, noteStart);
-  volume.gain.linearRampToValueAtTime(peakLevel, noteStart + attackTime);
-  if (isPad) {
-    volume.gain.setValueAtTime(peakLevel, endTime - 0.42);
-  }
-  volume.gain.exponentialRampToValueAtTime(0.001, endTime);
-  oscillator.connect(filter);
-  filter.connect(volume);
-  volume.connect(context.destination);
-  volume.connect(getCompletionMusicDelay(context));
-  oscillator.onended = () => {
-    completionMusicSources.delete(oscillator);
-    oscillator.disconnect();
-    filter.disconnect();
-    volume.disconnect();
-  };
-  completionMusicSources.add(oscillator);
-  oscillator.start(noteStart);
-  oscillator.stop(endTime);
-}
-
-function getCompletionMusicDelay(context) {
-  if (!completionMusicDelay) {
-    completionMusicDelay = context.createDelay(1);
-    const feedback = context.createGain();
-    const wet = context.createGain();
-    completionMusicDelay.delayTime.value = 0.29;
-    feedback.gain.value = 0.14;
-    wet.gain.value = 0.16;
-    completionMusicDelay.connect(feedback);
-    feedback.connect(completionMusicDelay);
-    completionMusicDelay.connect(wet);
-    wet.connect(context.destination);
-  }
-  return completionMusicDelay;
-}
-
-/** Stop the celebration score and any notes already scheduled. */
-function stopCompletionMusic() {
   completionMusicGeneration++;
   completionMusicStarting = false;
-  if (completionMusicTimer !== null) {
-    window.clearInterval(completionMusicTimer);
-    completionMusicTimer = null;
-  }
-  completionMusicNextTime = 0;
-  completionMusicStartAfter = 0;
-
-  for (const oscillator of completionMusicSources) {
-    oscillator.stop();
-  }
-  completionMusicSources.clear();
+  congratulationsMusicAudio.pause();
+  congratulationsMusicAudio.currentTime = 0;
+  congratulationsMusicAudio.volume = musicVolume / 100;
 }
 
-/** Play the provided background track throughout the typing game. */
+/** Play the looping background track for the current screen. */
 function startBackgroundMusic() {
+  const track = getBackgroundMusicTrack();
+  if (track !== activeBackgroundMusicTrack) {
+    backgroundMusicGeneration++;
+    backgroundMusicStarting = false;
+    backgroundMusicAudio.pause();
+    backgroundMusicAudio.src = track;
+    backgroundMusicAudio.load();
+    activeBackgroundMusicTrack = track;
+    backgroundMusicBlocked = false;
+  }
+
   if (backgroundMusicStarting || backgroundMusicBlocked ||
       !backgroundMusicAudio.paused ||
-      (currentScreen === "complete" && !testMode)) {
+      currentScreen === "complete") {
     return;
   }
 
   backgroundMusicStarting = true;
   const generation = backgroundMusicGeneration;
-  backgroundMusicAudio.currentTime = 0;
   const playback = backgroundMusicAudio.play();
   if (playback) {
     playback.then(() => {
       if (generation !== backgroundMusicGeneration) {
         return;
       }
-      if (currentScreen === "complete" && !testMode) {
+      if (currentScreen === "complete") {
         stopBackgroundMusic();
         return;
       }
@@ -3045,11 +2890,35 @@ function startBackgroundMusic() {
       if (generation === backgroundMusicGeneration) {
         backgroundMusicStarting = false;
         backgroundMusicBlocked = true;
-        console.error("Unable to play the background music.", error);
+        console.error("Unable to play the lesson background music.", error);
       }
     });
   } else {
     backgroundMusicStarting = false;
+  }
+}
+
+/** Keep the home soundtrack on the lesson list and share one track in activities. */
+function getBackgroundMusicTrack() {
+  if (currentScreen === "lessons") {
+    return BACKGROUND_MUSIC_TRACKS.launch;
+  }
+  if (currentScreen === "appearance" || currentScreen === "settings") {
+    return activeBackgroundMusicTrack;
+  }
+  return BACKGROUND_MUSIC_TRACKS.lesson;
+}
+
+/** Retry blocked browser audio playback from a direct user interaction. */
+function resumeMusicAfterUserGesture() {
+  if (currentScreen === "complete") {
+    stopBackgroundMusic();
+    completionMusicBlocked = false;
+    startCompletionMusic();
+  } else {
+    stopCompletionMusic();
+    backgroundMusicBlocked = false;
+    startBackgroundMusic();
   }
 }
 
@@ -3481,6 +3350,7 @@ function handleAction(action, data) {
     case "setMusicVolume":
       musicVolume = data;
       backgroundMusicAudio.volume = musicVolume / 100;
+      congratulationsMusicAudio.volume = musicVolume / 100;
       break;
 
     case "setBrightness":
@@ -3640,14 +3510,17 @@ function mousePressed() {
       ) {
         activeSlider = item;
         updateSliderFromPointer(item, mouseX);
+        resumeMusicAfterUserGesture();
         return false;
       }
 
       // Stop after the first match so an overlapping control cannot also fire.
       handleAction(item.action, item.data);
+      resumeMusicAfterUserGesture();
       return;
     }
   }
+  resumeMusicAfterUserGesture();
 }
 
 /** Update a slider while it is being clicked or dragged. */
@@ -3680,18 +3553,21 @@ function mouseReleased() {
 function keyPressed() {
   // Physical keys are only meaningful while a typing prompt is active.
   if (currentScreen !== "exercise") {
+    resumeMusicAfterUserGesture();
     return;
   }
 
   // Keep the page from scrolling when Space is pressed.
   if (key === " ") {
     answerKey(" ");
+    resumeMusicAfterUserGesture();
     return false;
   }
 
   if (keyCode === ENTER || keyCode === RETURN) {
     // Convert Enter into the newline character used between test paragraphs.
     answerKey("\n");
+    resumeMusicAfterUserGesture();
     return false;
   }
 
@@ -3699,6 +3575,7 @@ function keyPressed() {
   // Modifier keys and other non-printing keys are ignored by this condition.
   if (key && key.length === 1) {
     answerKey(key);
+    resumeMusicAfterUserGesture();
   }
 
   return false;
