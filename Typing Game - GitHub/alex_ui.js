@@ -52,7 +52,9 @@ backgroundMusicAudio.preload = "auto";
 let musicVolume = 58;
 backgroundMusicAudio.volume = musicVolume / 100;
 congratulationsMusicAudio.volume = musicVolume / 100;
+let soundEffectsVolume = 100;
 let gameAudioContext = null;
+let gameAudioEffectsGain = null;
 let typingKeySoundSource = null;
 let typingKeySoundGain = null;
 let completionMusicStarting = false;
@@ -211,6 +213,7 @@ let lessonMistakes = 0;
 let testMode = false;
 let testErrors = 0;
 let testStartTime = 0;
+let testEndTime = null;
 // Keep generated quiz prompts unique within the current browser session.
 let usedTestPassages = new Set();
 // The virtual Shift state applies to the next virtual letter only.
@@ -766,6 +769,14 @@ function loadAppearanceSettings() {
       congratulationsMusicAudio.volume = musicVolume / 100;
     }
     if (
+      Number.isFinite(settings.soundEffectsVolume) &&
+      settings.soundEffectsVolume >= 0 &&
+      settings.soundEffectsVolume <= 100
+    ) {
+      soundEffectsVolume = settings.soundEffectsVolume;
+      typingKeySound.volume = soundEffectsVolume / 100;
+    }
+    if (
       Number.isFinite(settings.brightnessLevel) &&
       settings.brightnessLevel >= 40 &&
       settings.brightnessLevel <= 100
@@ -787,6 +798,7 @@ function saveAppearanceSettings() {
         colorTheme: selectedColorTheme,
         typingSound: selectedTypingSound,
         musicVolume,
+        soundEffectsVolume,
         brightnessLevel
       })
     );
@@ -847,6 +859,7 @@ function draw() {
   // Buttons are re-created while drawing; discard last frame's locations so
   // clicks always match the controls currently visible on the active screen.
   hitboxes = [];
+  cursor(ARROW);
   if (currentScreen === "complete") {
     stopBackgroundMusic();
     startCompletionMusic();
@@ -878,6 +891,14 @@ function draw() {
     drawAppearanceScreen();
   } else if (currentScreen === "settings") {
     drawSettingsScreen();
+  }
+
+  if (
+    hitboxes.some((item) =>
+      isPointerOver(mouseX, mouseY, item.x, item.y, item.w, item.h)
+    )
+  ) {
+    cursor(HAND);
   }
 }
 
@@ -943,12 +964,32 @@ function drawButton(
     : options.border || "#555555";
   const size = options.size || 20;
   const radius = options.radius || 12;
+  const hovered = isPointerOver(mouseX, mouseY, x, y, w, h);
 
-  stroke(border);
-  strokeWeight(1.5);
-  fill(bg);
+  if (hovered) {
+    cursor(HAND);
+    drawingContext.shadowColor = palette.accent;
+    drawingContext.shadowBlur = 14;
+    drawingContext.shadowOffsetX = 0;
+    drawingContext.shadowOffsetY = 0;
+  }
+
+  stroke(hovered ? palette.accent : border);
+  strokeWeight(hovered ? 3 : 1.5);
+  fill(
+    hovered
+      ? lerpColor(color(bg), color(palette.accent), 0.12)
+      : bg
+  );
 
   rect(x, y, w, h, radius);
+  if (hovered) {
+    drawingContext.shadowColor = "rgba(0, 0, 0, 0)";
+    drawingContext.shadowBlur = 0;
+    drawingContext.shadowOffsetX = 0;
+    drawingContext.shadowOffsetY = 0;
+  }
+  strokeWeight(1.5);
 
   noStroke();
   fill(fg);
@@ -969,6 +1010,13 @@ function drawButton(
     action: action,
     data: options.data
   });
+}
+
+function isPointerOver(pointerX, pointerY, x, y, w, h) {
+  return pointerX >= x &&
+    pointerX <= x + w &&
+    pointerY >= y &&
+    pointerY <= y + h;
 }
 
 /** Draw the shared navigation bar and the page title. */
@@ -1214,6 +1262,16 @@ function drawSettingsScreen() {
     0,
     100,
     "setMusicVolume"
+  );
+  drawSlider(
+    320,
+    350,
+    640,
+    "Sound effects volume",
+    soundEffectsVolume,
+    0,
+    100,
+    "setSoundEffectsVolume"
   );
   drawSlider(
     320,
@@ -1765,6 +1823,7 @@ function startLesson() {
 /** Draw one on-screen key, highlighting the expected key and registering input. */
 function drawVirtualKey(x, y, w, h, label, active) {
   const palette = getAppearancePalette();
+  const hovered = isPointerOver(mouseX, mouseY, x, y, w, h);
 
   // The expected key gets feedback coloring; inactive keys retain a neutral style.
   if (active && feedbackType === "bad") {
@@ -1785,7 +1844,22 @@ function drawVirtualKey(x, y, w, h, label, active) {
     strokeWeight(1.5);
   }
 
+  if (hovered) {
+    drawingContext.shadowColor = palette.accent;
+    drawingContext.shadowBlur = 14;
+    drawingContext.shadowOffsetX = 0;
+    drawingContext.shadowOffsetY = 0;
+    stroke(palette.accent);
+    strokeWeight(3);
+  }
   rect(x, y, w, h, 6);
+  if (hovered) {
+    drawingContext.shadowColor = "rgba(0, 0, 0, 0)";
+    drawingContext.shadowBlur = 0;
+    drawingContext.shadowOffsetX = 0;
+    drawingContext.shadowOffsetY = 0;
+  }
+  strokeWeight(1.5);
 
   noStroke();
   fill(highContrastEnabled ? palette.text : "#111111");
@@ -2309,6 +2383,9 @@ function drawExerciseScreen() {
 
   // If all keys have been completed, show completion.
   if (currentStep >= currentSequence.length) {
+    if (testMode && testEndTime === null) {
+      testEndTime = millis();
+    }
     currentScreen = "complete";
     if (!testMode && completionAnimationStart === 0) {
       startCompletionCelebration();
@@ -2479,23 +2556,12 @@ function drawExerciseScreen() {
   fill(palette.secondaryText);
   textSize(14);
   if (testMode) {
-    // Clamp elapsed time to one second so a freshly started test cannot divide
-    // by zero in later time/speed calculations.
-    const elapsedSeconds = Math.max(
-      1,
-      Math.floor((millis() - testStartTime) / 1000)
-    );
-    // currentStep counts correct characters; errors count incorrect attempts.
-    const accuracy = currentStep + testErrors === 0
-      ? 100
-      : Math.floor(
-        (currentStep / (currentStep + testErrors)) * 100
-      );
+    const stats = getTypingTestStats();
     text(
       "Progress " + currentStep + " / " + currentSequence.length +
       "    |    Mistakes " + testErrors +
-      "    |    Accuracy " + accuracy + "%" +
-      "    |    Time " + formatElapsedTime(elapsedSeconds),
+      "    |    Accuracy " + stats.accuracy + "%" +
+      "    |    Time " + formatElapsedTime(stats.elapsedSeconds),
       640,
       585
     );
@@ -2576,6 +2642,23 @@ function formatElapsedTime(seconds) {
   return minutes + ":" + String(remainingSeconds).padStart(2, "0");
 }
 
+/** Calculate net WPM and keystroke accuracy using the test's elapsed time. */
+function getTypingTestStats(now = millis()) {
+  const endTime = testEndTime === null ? now : testEndTime;
+  const elapsedMilliseconds = Math.max(1, endTime - testStartTime);
+  const totalAttempts = currentStep + testErrors;
+
+  return {
+    elapsedSeconds: Math.floor(elapsedMilliseconds / 1000),
+    accuracy: totalAttempts === 0
+      ? 100
+      : Math.round((currentStep / totalAttempts) * 100),
+    wordsPerMinute: Math.round(
+      (currentStep / 5) / (elapsedMilliseconds / 60000)
+    )
+  };
+}
+
 // --------------------------------------------------
 // 11. CHECK A TYPED KEY
 // --------------------------------------------------
@@ -2637,6 +2720,9 @@ function answerKey(pressedKey) {
       feedbackType = "word";
       feedback = "Section complete! You're doing great!";
       feedbackUntil = millis() + 900;
+      if (testMode) {
+        testEndTime = millis();
+      }
       if (!testMode) {
         completedLevels[selectedLesson][selectedGroup][selectedSection] = true;
         saveCompletedLevels();
@@ -2704,7 +2790,7 @@ function playWrongKeySound() {
     volume.gain.setValueAtTime(0.115, startTime);
     volume.gain.exponentialRampToValueAtTime(0.001, endTime);
     oscillator.connect(volume);
-    volume.connect(context.destination);
+    volume.connect(gameAudioEffectsGain);
     oscillator.start(startTime);
     oscillator.stop(endTime);
   };
@@ -2728,6 +2814,9 @@ function getGameAudioContext() {
 
   if (!gameAudioContext) {
     gameAudioContext = new AudioContextConstructor();
+    gameAudioEffectsGain = gameAudioContext.createGain();
+    gameAudioEffectsGain.gain.value = soundEffectsVolume / 100;
+    gameAudioEffectsGain.connect(gameAudioContext.destination);
   }
   return gameAudioContext;
 }
@@ -2770,6 +2859,7 @@ function playTypingKeySound() {
 
   if (!typingKeySoundSource) {
     typingKeySoundSource = context.createMediaElementSource(typingKeySound);
+    typingKeySound.volume = 1;
     const warmth = context.createBiquadFilter();
     const softener = context.createBiquadFilter();
     warmth.type = "lowshelf";
@@ -2783,7 +2873,7 @@ function playTypingKeySound() {
     typingKeySoundSource.connect(warmth);
     warmth.connect(softener);
     softener.connect(typingKeySoundGain);
-    typingKeySoundGain.connect(context.destination);
+    typingKeySoundGain.connect(gameAudioEffectsGain);
   }
 
   if (context.state === "suspended") {
@@ -2843,7 +2933,7 @@ function playGeneratedTypingKeySound(context, soundTheme = "soft") {
   );
   clickSource.connect(clickFilter);
   clickFilter.connect(clickGain);
-  clickGain.connect(context.destination);
+  clickGain.connect(gameAudioEffectsGain);
   clickSource.onended = () => {
     clickSource.disconnect();
     clickFilter.disconnect();
@@ -2881,7 +2971,7 @@ function playGeneratedTypingKeySound(context, soundTheme = "soft") {
   );
   bodyOscillator.connect(bodyFilter);
   bodyFilter.connect(bodyGain);
-  bodyGain.connect(context.destination);
+  bodyGain.connect(gameAudioEffectsGain);
   bodyOscillator.onended = () => {
     bodyOscillator.disconnect();
     bodyFilter.disconnect();
@@ -3254,20 +3344,7 @@ function drawCompleteScreen() {
 /** Calculate and display final typing-test speed, accuracy, errors, and time. */
 function drawTestCompleteScreen() {
   const palette = getAppearancePalette();
-
-  // Avoid a zero-duration division if the test was completed almost instantly.
-  const elapsedSeconds = Math.max(
-    1,
-    Math.floor((millis() - testStartTime) / 1000)
-  );
-  // Accuracy is correct characters divided by all attempts (correct + errors).
-  const accuracy = Math.floor(
-    (currentStep / (currentStep + testErrors)) * 100
-  );
-  // A standard typing estimate treats five typed characters as one word.
-  const wordsPerMinute = Math.round(
-    (currentStep / 5) / (elapsedSeconds / 60)
-  );
+  const { elapsedSeconds, accuracy, wordsPerMinute } = getTypingTestStats();
 
   // Results card: greeting, score tiles, progress, and restart buttons.
   drawHeader("Typing Test Results");
@@ -3382,6 +3459,7 @@ function startTest() {
   feedbackType = "";
   testErrors = 0;
   testStartTime = millis();
+  testEndTime = null;
   virtualShift = false;
   feedbackUntil = 0;
 
@@ -3435,6 +3513,15 @@ function handleAction(action, data) {
       musicVolume = data;
       backgroundMusicAudio.volume = musicVolume / 100;
       congratulationsMusicAudio.volume = musicVolume / 100;
+      break;
+
+    case "setSoundEffectsVolume":
+      soundEffectsVolume = data;
+      if (gameAudioEffectsGain) {
+        gameAudioEffectsGain.gain.value = soundEffectsVolume / 100;
+      } else {
+        typingKeySound.volume = soundEffectsVolume / 100;
+      }
       break;
 
     case "setBrightness":
@@ -3575,15 +3662,19 @@ function mousePressed() {
     const item = hitboxes[i];
 
     // Inclusive bounds make clicks on an edge count as inside the control.
-    const inside =
-      mouseX >= item.x &&
-      mouseX <= item.x + item.w &&
-      mouseY >= item.y &&
-      mouseY <= item.y + item.h;
+    const inside = isPointerOver(
+      mouseX,
+      mouseY,
+      item.x,
+      item.y,
+      item.w,
+      item.h
+    );
 
     if (inside) {
       if (
         item.action === "setMusicVolume" ||
+        item.action === "setSoundEffectsVolume" ||
         item.action === "setBrightness"
       ) {
         activeSlider = item;
