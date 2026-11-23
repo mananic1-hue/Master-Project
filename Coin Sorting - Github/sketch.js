@@ -92,6 +92,8 @@ function setup() {
 }
 
 function draw() {
+  updateCursor();
+
   if (screen === 'home') {
     drawHome();
     return;
@@ -119,6 +121,58 @@ function draw() {
   if (screen === 'celebrating' || screen === 'victory') {
     drawConfetti();
   }
+}
+
+function updateCursor() {
+  cursor(isPointerOverInteractiveArea() ? HAND : ARROW);
+}
+
+function isPointerOverInteractiveArea() {
+  if (screen === 'home') {
+    return isPointInButton(mouseX, mouseY, 52, 29, 160, 38) ||
+      isPointInButton(mouseX, mouseY, 1084, 29, 144, 38) ||
+      isPointInButton(mouseX, mouseY, 235, 170, 810, 115) ||
+      isPointInButton(mouseX, mouseY, 235, 300, 810, 115) ||
+      isPointInButton(mouseX, mouseY, 235, 430, 810, 115) ||
+      (selectedCountries.length > 0 && isPointInButton(mouseX, mouseY, 470, 574, 340, 58));
+  }
+
+  if (screen === 'tutorial') {
+    if (tutorialSolved) {
+      return isPointInButton(mouseX, mouseY, 500, 548, 280, 56);
+    }
+
+    return mouseX >= tutorialCoinX &&
+      mouseX <= tutorialCoinX + tutorialCoinSize &&
+      mouseY >= tutorialCoinY &&
+      mouseY <= tutorialCoinY + tutorialCoinSize;
+  }
+
+  if (
+    isPointInButton(mouseX, mouseY, 1098, 38, 126, 40) ||
+    isPointInButton(mouseX, mouseY, 1000, 38, 88, 40)
+  ) {
+    return true;
+  }
+
+  if (screen === 'playing') {
+    return stageCoins.some((coin) =>
+      !coin.sorted &&
+      mouseX >= coin.x &&
+      mouseX <= coin.x + coin.width &&
+      mouseY >= coin.y &&
+      mouseY <= coin.y + coin.height
+    );
+  }
+
+  if (screen === 'victory') {
+    return getVictoryButtons().some((button) =>
+      isPointInButton(mouseX, mouseY, button.x, 378, button.width, 58)
+    );
+  }
+
+  return screen === 'comingSoon' &&
+    isPointInButton(mouseX, mouseY, 520, 378, 240, 58);
 }
 
 function drawHome() {
@@ -214,8 +268,8 @@ function drawTutorial() {
   textSize(16);
   text(tutorialSolved ? 'Nice!' : 'Drag the penny to the matching value.', 640, 161);
 
-  drawTutorialValueBox(tutorialSlotXs[0], 'PENNY', '1 CENT', '#c16f4b', tutorialSolved);
-  drawTutorialValueBox(tutorialSlotXs[1], 'NICKEL', '5 CENTS', '#728497', false);
+  drawTutorialValueBox(tutorialSlotXs[0], 'PENNY', '1 CENT', '#b95d38', tutorialSolved);
+  drawTutorialValueBox(tutorialSlotXs[1], 'NICKEL', '5 CENTS', '#98a4ad', false);
 
   const coinSize = tutorialSolved ? 64 : tutorialCoinSize;
   image(pennyImage, tutorialCoinX, tutorialCoinY, coinSize, coinSize);
@@ -243,12 +297,12 @@ function drawTutorialValueBox(x, name, value, accent, isSorted) {
 
   noStroke();
   fill(accent);
-  rect(x + 12, tutorialSlotY + 11, 5, 26, 2);
+  rect(x + 12, tutorialSlotY + 11, 8, 28, 3);
   textAlign(LEFT, CENTER);
   textStyle(BOLD);
   textSize(14);
   fill(49, 69, 94);
-  text(name, x + 27, tutorialSlotY + 24);
+  text(name, x + 32, tutorialSlotY + 24);
   textAlign(RIGHT, CENTER);
   textStyle(NORMAL);
   textSize(12);
@@ -258,13 +312,13 @@ function drawTutorialValueBox(x, name, value, accent, isSorted) {
   const centerX = x + tutorialSlotWidth / 2;
   const centerY = tutorialSlotY + tutorialSlotHeight / 2;
   noFill();
-  stroke(216, 226, 238);
-  strokeWeight(2);
+  stroke(accent);
+  strokeWeight(3);
   ellipse(centerX, centerY, 72, 72);
   noStroke();
   fill(232, 239, 247);
   ellipse(centerX, centerY, 56, 56);
-  fill(142, 160, 181);
+  fill(accent);
   textAlign(CENTER, CENTER);
   textStyle(BOLD);
   textSize(11);
@@ -543,12 +597,12 @@ function drawCoinSlot(slot, index) {
 
   noStroke();
   fill(slot.accent);
-  rect(slot.x + 12, slot.y + 11, 5, 26, 2);
+  rect(slot.x + 12, slot.y + 11, 8, 28, 3);
   textAlign(LEFT, CENTER);
   textStyle(BOLD);
   textSize(slot.width < 200 ? 11 : 14);
   fill(49, 69, 94);
-  text(slot.name, slot.x + 27, slot.y + 24);
+  text(slot.name, slot.x + 32, slot.y + 24);
   textAlign(RIGHT, CENTER);
   textStyle(NORMAL);
   textSize(slot.width < 200 ? 10 : 12);
@@ -556,13 +610,13 @@ function drawCoinSlot(slot, index) {
   text(slot.value, slot.x + slot.width - 14, slot.y + 24);
 
   noFill();
-  stroke(216, 226, 238);
-  strokeWeight(2);
+  stroke(slot.accent);
+  strokeWeight(3);
   ellipse(centerX, centerY, 72, 72);
   noStroke();
   fill(232, 239, 247);
   ellipse(centerX, centerY, 56, 56);
-  fill(142, 160, 181);
+  fill(slot.accent);
   textAlign(CENTER, CENTER);
   textStyle(BOLD);
   textSize(11);
@@ -628,10 +682,10 @@ function loadStage(number) {
 function getCountryCoinSet(countryId) {
   if (countryId === 'CA') {
     return [
-      { name: 'Canadian Nickel', slotName: 'NICKEL', value: '5 CENTS', image: canadianCoinImages[0], width: 80, height: 80, x: 365, y: 457, accent: '#728497' },
-      { name: 'Canadian Dime', slotName: 'DIME', value: '10 CENTS', image: canadianCoinImages[1], width: 85, height: 85, x: 500, y: 452, accent: '#5a91be' },
-      { name: 'Canadian Quarter', slotName: 'QUARTER', value: '25 CENTS', image: canadianCoinImages[2], width: 90, height: 90, x: 645, y: 452, accent: '#5b9f81' },
-      { name: 'Canadian 50 Cent Coin', slotName: '50 CENT COIN', value: '50 CENTS', image: canadianCoinImages[3], width: 95, height: 95, x: 800, y: 452, accent: '#859a9a' },
+      { name: 'Canadian Nickel', slotName: 'NICKEL', value: '5 CENTS', image: canadianCoinImages[0], width: 80, height: 80, x: 365, y: 457, accent: '#98a4ad' },
+      { name: 'Canadian Dime', slotName: 'DIME', value: '10 CENTS', image: canadianCoinImages[1], width: 85, height: 85, x: 500, y: 452, accent: '#8799a6' },
+      { name: 'Canadian Quarter', slotName: 'QUARTER', value: '25 CENTS', image: canadianCoinImages[2], width: 90, height: 90, x: 645, y: 452, accent: '#718494' },
+      { name: 'Canadian 50 Cent Coin', slotName: '50 CENT COIN', value: '50 CENTS', image: canadianCoinImages[3], width: 95, height: 95, x: 800, y: 452, accent: '#8b969f' },
       { name: 'Loonie', slotName: 'LOONIE', value: '1 DOLLAR', image: canadianCoinImages[4], width: 100, height: 100, x: 440, y: 452, accent: '#b49149' },
       { name: 'Toonie', slotName: 'TOONIE', value: '2 DOLLARS', image: canadianCoinImages[5], width: 100, height: 100, x: 740, y: 452, accent: '#b97543' }
     ];
@@ -639,22 +693,22 @@ function getCountryCoinSet(countryId) {
 
   if (countryId === 'JP') {
     return [
-      { name: 'One Yen Coin', slotName: '1 YEN COIN', value: '1 YEN', image: oneYenImage, width: 80, height: 80, x: 365, y: 457, accent: '#859a9a' },
+      { name: 'One Yen Coin', slotName: '1 YEN COIN', value: '1 YEN', image: oneYenImage, width: 80, height: 80, x: 365, y: 457, accent: '#8b969f' },
       { name: 'Five Yen Coin', slotName: '5 YEN COIN', value: '5 YEN', image: fiveYenImage, width: 90, height: 90, x: 500, y: 452, accent: '#b49149' },
       { name: 'Ten Yen Coin', slotName: '10 YEN COIN', value: '10 YEN', image: tenYenImage, width: 90, height: 90, x: 645, y: 452, accent: '#b97543' },
-      { name: 'Fifty Yen Coin', slotName: '50 YEN COIN', value: '50 YEN', image: fiftyYenImage, width: 90, height: 90, x: 800, y: 452, accent: '#778b9c' },
-      { name: 'One Hundred Yen Coin', slotName: '100 YEN COIN', value: '100 YEN', image: oneHundredYenImage, width: 100, height: 100, x: 440, y: 452, accent: '#8797a0' },
-      { name: 'Five Hundred Yen Coin', slotName: '500 YEN COIN', value: '500 YEN', image: fiveHundredYenImage, width: 100, height: 100, x: 740, y: 452, accent: '#a5a18e' }
+      { name: 'Fifty Yen Coin', slotName: '50 YEN COIN', value: '50 YEN', image: fiftyYenImage, width: 90, height: 90, x: 800, y: 452, accent: '#98a4ad' },
+      { name: 'One Hundred Yen Coin', slotName: '100 YEN COIN', value: '100 YEN', image: oneHundredYenImage, width: 100, height: 100, x: 440, y: 452, accent: '#8799a6' },
+      { name: 'Five Hundred Yen Coin', slotName: '500 YEN COIN', value: '500 YEN', image: fiveHundredYenImage, width: 100, height: 100, x: 740, y: 452, accent: '#b49149' }
     ];
   }
 
   return [
-    { name: 'Penny', slotName: 'PENNY', value: '1 CENT', image: pennyImage, width: 80, height: 80, x: 365, y: 457, accent: '#c16f4b' },
-    { name: 'Nickel', slotName: 'NICKEL', value: '5 CENTS', image: nickelImage, width: 90, height: 90, x: 500, y: 452, accent: '#728497' },
-    { name: 'Dime', slotName: 'DIME', value: '10 CENTS', image: dimeImage, width: 70, height: 70, x: 645, y: 462, accent: '#5a91be' },
-    { name: 'Quarter', slotName: 'QUARTER', value: '25 CENTS', image: quarterImage, width: 110, height: 110, x: 800, y: 442, accent: '#5b9f81' },
-    { name: '50 Cent Coin', slotName: '50 CENT COIN', value: '50 CENTS', image: fiftyCentImage, width: 100, height: 100, x: 440, y: 452, accent: '#5a91be' },
-    { name: '1 Dollar Coin', slotName: '1 DOLLAR COIN', value: '1 DOLLAR', image: dollarCoinImage, width: 100, height: 100, x: 740, y: 452, accent: '#5b9f81' }
+    { name: 'Penny', slotName: 'PENNY', value: '1 CENT', image: pennyImage, width: 80, height: 80, x: 365, y: 457, accent: '#b95d38' },
+    { name: 'Nickel', slotName: 'NICKEL', value: '5 CENTS', image: nickelImage, width: 90, height: 90, x: 500, y: 452, accent: '#98a4ad' },
+    { name: 'Dime', slotName: 'DIME', value: '10 CENTS', image: dimeImage, width: 70, height: 70, x: 645, y: 462, accent: '#8799a6' },
+    { name: 'Quarter', slotName: 'QUARTER', value: '25 CENTS', image: quarterImage, width: 110, height: 110, x: 800, y: 442, accent: '#718494' },
+    { name: '50 Cent Coin', slotName: '50 CENT COIN', value: '50 CENTS', image: fiftyCentImage, width: 100, height: 100, x: 440, y: 452, accent: '#8b969f' },
+    { name: '1 Dollar Coin', slotName: '1 DOLLAR COIN', value: '1 DOLLAR', image: dollarCoinImage, width: 100, height: 100, x: 740, y: 452, accent: '#b49149' }
   ];
 }
 
@@ -785,6 +839,10 @@ function mouseDragged() {
   }
 }
 
+function mouseMoved() {
+  updateCursor();
+}
+
 function mouseReleased() {
   if (tutorialCoinDragging && screen === 'tutorial') {
     tutorialCoinDragging = false;
@@ -829,6 +887,7 @@ function mouseReleased() {
   }
 
   if (slotIndex === coin.correctSlot) {
+    dingSound.play();
     coin.sorted = true;
     let slot = stageSlots[slotIndex];
     coin.x = slot.x + (slot.width - coin.width) / 2;
