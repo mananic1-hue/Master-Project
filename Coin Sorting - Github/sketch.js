@@ -12,6 +12,7 @@ let oneHundredYenImage;
 let fiveHundredYenImage;
 let canadianCoinImages = [];
 let victorySound;
+let dingSound;
 let confetti = [];
 
 let stageNumber = 1;
@@ -23,9 +24,21 @@ let draggedCoin = null;
 let dragOffsetX = 0;
 let dragOffsetY = 0;
 let selectedCountries = ['US'];
+let tutorialCoinX = 590;
+let tutorialCoinY = 255;
+let tutorialCoinDragging = false;
+let tutorialDragOffsetX = 0;
+let tutorialDragOffsetY = 0;
+let tutorialSolved = false;
+let tutorialTryAgain = false;
 
 const canvasWidth = 1280;
 const canvasHeight = 670;
+const tutorialCoinSize = 100;
+const tutorialSlotY = 390;
+const tutorialSlotWidth = 250;
+const tutorialSlotHeight = 140;
+const tutorialSlotXs = [335, 695];
 
 function preload() {
   pennyImage = loadImage('images/1 cent.png');
@@ -41,11 +54,17 @@ function preload() {
   oneHundredYenImage = loadImage('images/100 yen.png');
   fiveHundredYenImage = loadImage('images/500 yen.png');
   victorySound = loadSound('sound effects/yay victory sound.mp3');
+  dingSound = loadSound('sound effects/ding sound effect.mp3');
 }
 
 function setup() {
   createCanvas(canvasWidth, canvasHeight);
   textFont('Arial');
+  const tutorialSeen = localStorage.getItem('coinSortingTutorialSeen') === 'true';
+  screen = tutorialSeen ? 'home' : 'tutorial';
+  if (!tutorialSeen) {
+    localStorage.setItem('coinSortingTutorialSeen', 'true');
+  }
   canadianCoinImages = [
     createCanadianCoinImage('5¢', '#a7adb1', '#f4f4ef'),
     createCanadianCoinImage('10¢', '#aab0b4', '#f4f4ef'),
@@ -75,6 +94,11 @@ function setup() {
 function draw() {
   if (screen === 'home') {
     drawHome();
+    return;
+  }
+
+  if (screen === 'tutorial') {
+    drawTutorial();
     return;
   }
 
@@ -121,17 +145,13 @@ function drawHome() {
   textStyle(BOLD);
   textSize(18);
   text('COIN CLUB', 240, 48);*/
-  fill('#8a927f');
-  textAlign(RIGHT, CENTER);
-  textStyle(NORMAL);
-  textSize(12);
-  text('LEARN  •  PLAY  •  SORT', 1208, 48);
+  drawButton('Tutorial', 1084, 29, 144, 38, false);
 
   fill('#344737');
   textAlign(CENTER, CENTER);
   textStyle(BOLD);
   textSize(38);
-  text('Every coin has a place.', 640, 111);
+  text('Coin Sorting Game!', 640, 111);
   fill('#7a8274');
   textStyle(NORMAL);
   textSize(16);
@@ -171,6 +191,84 @@ function drawHome() {
   textStyle(BOLD);
   textSize(17);
   text('Start sorting  →', 640, 603);
+}
+
+function drawTutorial() {
+  background('#e9d8bd');
+  noStroke();
+  fill('#f7edda');
+  rect(34, 24, 1212, 622, 18);
+  noFill();
+  stroke('#c9ad83');
+  strokeWeight(2);
+  rect(42, 32, 1196, 606, 14);
+  noStroke();
+
+  fill('#344737');
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(38);
+  text('Coin Sorting Game!', 640, 116);
+  fill('#7a735f');
+  textStyle(NORMAL);
+  textSize(16);
+  text(tutorialSolved ? 'Nice!' : 'Drag the penny to the matching value.', 640, 161);
+
+  drawTutorialValueBox(tutorialSlotXs[0], 'PENNY', '1 CENT', '#c16f4b', tutorialSolved);
+  drawTutorialValueBox(tutorialSlotXs[1], 'NICKEL', '5 CENTS', '#728497', false);
+
+  const coinSize = tutorialSolved ? 64 : tutorialCoinSize;
+  image(pennyImage, tutorialCoinX, tutorialCoinY, coinSize, coinSize);
+
+  if (tutorialTryAgain && !tutorialSolved) {
+    fill('#9c5145');
+    textAlign(CENTER, CENTER);
+    textStyle(BOLD);
+    textSize(14);
+    text('Try again', 640, 548);
+  }
+
+  if (tutorialSolved) {
+    drawButton('Continue  →', 500, 548, 280, 56, true);
+  }
+}
+
+function drawTutorialValueBox(x, name, value, accent, isSorted) {
+  fill(0, 0, 0, 16);
+  rect(x + 3, tutorialSlotY + 5, tutorialSlotWidth, tutorialSlotHeight, 14);
+  fill(247, 250, 254);
+  stroke(205, 217, 232);
+  strokeWeight(1.5);
+  rect(x, tutorialSlotY, tutorialSlotWidth, tutorialSlotHeight, 14);
+
+  noStroke();
+  fill(accent);
+  rect(x + 12, tutorialSlotY + 11, 5, 26, 2);
+  textAlign(LEFT, CENTER);
+  textStyle(BOLD);
+  textSize(14);
+  fill(49, 69, 94);
+  text(name, x + 27, tutorialSlotY + 24);
+  textAlign(RIGHT, CENTER);
+  textStyle(NORMAL);
+  textSize(12);
+  fill(103, 123, 149);
+  text(value, x + tutorialSlotWidth - 14, tutorialSlotY + 24);
+
+  const centerX = x + tutorialSlotWidth / 2;
+  const centerY = tutorialSlotY + tutorialSlotHeight / 2;
+  noFill();
+  stroke(216, 226, 238);
+  strokeWeight(2);
+  ellipse(centerX, centerY, 72, 72);
+  noStroke();
+  fill(232, 239, 247);
+  ellipse(centerX, centerY, 56, 56);
+  fill(142, 160, 181);
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(11);
+  text(isSorted ? 'SORTED' : 'DROP', centerX, centerY);
 }
 
 function drawCountryCard(countryId, name, region, currency, coinLabels, y) {
@@ -563,9 +661,29 @@ function getCountryCoinSet(countryId) {
 function mousePressed() {
   userStartAudio();
 
+  if (screen === 'tutorial') {
+    if (tutorialSolved && isPointInButton(mouseX, mouseY, 500, 548, 280, 56)) {
+      screen = 'home';
+    } else if (
+      !tutorialSolved &&
+      mouseX >= tutorialCoinX &&
+      mouseX <= tutorialCoinX + tutorialCoinSize &&
+      mouseY >= tutorialCoinY &&
+      mouseY <= tutorialCoinY + tutorialCoinSize
+    ) {
+      tutorialCoinDragging = true;
+      tutorialDragOffsetX = mouseX - tutorialCoinX;
+      tutorialDragOffsetY = mouseY - tutorialCoinY;
+    }
+    return;
+  }
+
   if (screen === 'home') {
     if (isPointInButton(mouseX, mouseY, 52, 29, 160, 38)) {
       window.location.assign('../index.html');
+    } else if (isPointInButton(mouseX, mouseY, 1084, 29, 144, 38)) {
+      resetTutorial();
+      screen = 'tutorial';
     } else if (isPointInButton(mouseX, mouseY, 235, 170, 810, 115)) {
       selectedCountries = selectedCountries[0] === 'US' ? [] : ['US'];
     } else if (isPointInButton(mouseX, mouseY, 235, 300, 810, 115)) {
@@ -587,8 +705,7 @@ function mousePressed() {
   }
 
   if (isPointInButton(mouseX, mouseY, 1000, 38, 88, 40)) {
-    screen = 'home';
-    draggedCoin = null;
+    returnToPreviousStage();
     return;
   }
 
@@ -638,7 +755,30 @@ function mousePressed() {
   }
 }
 
+function resetTutorial() {
+  tutorialCoinX = 590;
+  tutorialCoinY = 255;
+  tutorialCoinDragging = false;
+  tutorialSolved = false;
+  tutorialTryAgain = false;
+}
+
+function returnToPreviousStage() {
+  if (stageNumber === 1) {
+    screen = 'home';
+    draggedCoin = null;
+  } else {
+    loadStage(stageNumber - 1);
+  }
+}
+
 function mouseDragged() {
+  if (tutorialCoinDragging && screen === 'tutorial') {
+    tutorialCoinX = mouseX - tutorialDragOffsetX;
+    tutorialCoinY = mouseY - tutorialDragOffsetY;
+    return;
+  }
+
   if (draggedCoin && screen === 'playing') {
     draggedCoin.x = mouseX - dragOffsetX;
     draggedCoin.y = mouseY - dragOffsetY;
@@ -646,6 +786,31 @@ function mouseDragged() {
 }
 
 function mouseReleased() {
+  if (tutorialCoinDragging && screen === 'tutorial') {
+    tutorialCoinDragging = false;
+    const coinCenterX = tutorialCoinX + tutorialCoinSize / 2;
+    const coinCenterY = tutorialCoinY + tutorialCoinSize / 2;
+    const correctSlotX = tutorialSlotXs[0];
+    const droppedInCorrectBox =
+      coinCenterX >= correctSlotX &&
+      coinCenterX <= correctSlotX + tutorialSlotWidth &&
+      coinCenterY >= tutorialSlotY &&
+      coinCenterY <= tutorialSlotY + tutorialSlotHeight;
+
+    if (droppedInCorrectBox) {
+      tutorialSolved = true;
+      tutorialTryAgain = false;
+      dingSound.play();
+      tutorialCoinX = correctSlotX + (tutorialSlotWidth - 64) / 2;
+      tutorialCoinY = tutorialSlotY + (tutorialSlotHeight - 64) / 2;
+    } else {
+      tutorialCoinX = 590;
+      tutorialCoinY = 255;
+      tutorialTryAgain = true;
+    }
+    return;
+  }
+
   if (!draggedCoin || screen !== 'playing') {
     return;
   }
