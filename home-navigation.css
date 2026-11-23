@@ -26,6 +26,17 @@
   border-radius: 4px;
   background: #afc5e7;
   color: #111;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.home-navigation-link--typing:hover {
+  border-color: #0057b8;
+  background: #d5e4f7;
+  color: #0057b8;
+  box-shadow: 0 0 0 2px rgb(0 87 184 / 20%), 0 0 16px rgb(0 87 184 / 65%);
 }
 
 .home-navigation-link--coin {
