@@ -59,21 +59,41 @@ function draw() {
   // =========================
   // MAZE BACKGROUND
   // =========================
-  fill(255);
+  fill("#D6EAF8");
   stroke(100);
   strokeWeight(1);
-
   rect(115, 140, 830, 390);
+
+fill(255, 255, 255, 35);
+for (let x = 130; x < 940; x += 20) {
+  for (let y = 155; y < 520; y += 20) {
+    circle(x, y, 2);
+  }
+}
 
   // Maze layout
   
   fill(90);
   noStroke();
   // Draws array of walls
+  drawingContext.shadowColor = "rgba(0, 0, 0, 0.12)";
+  drawingContext.shadowBlur = 3;
+  drawingContext.shadowOffsetX = 2;
+  drawingContext.shadowOffsetY = 2;
+
   for (let i = 0; i < walls.length; i++) {
     rect(walls[i][0], walls[i][1], walls[i][2], walls[i][3]);
   }
 
+  drawingContext.shadowColor = "transparent";
+  drawingContext.shadowBlur = 0;
+  drawingContext.shadowOffsetX = 0;
+  drawingContext.shadowOffsetY = 0;
+  
+  fill(90);
+  for (let i = 0; i < walls.length; i++) {
+    rect(walls[i][0], walls[i][1], walls[i][2], walls[i][3]);
+  }
   // =========================
   // EXIT
   // =========================
@@ -200,6 +220,15 @@ if(exit){
 if(!gameStarted){
   startScreen();
 }
+
+fill(79, 73, 73);
+noStroke();
+rect(1050, 800, 100, 50);
+
+fill(255);
+textAlign(CENTER, CENTER);
+textSize(22);
+text("Info", 1100, 40);
 }
 
 function mouseInCircle(radius) {
