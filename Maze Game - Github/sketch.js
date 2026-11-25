@@ -66,10 +66,13 @@ function draw() {
   // MAZE BACKGROUND
   // =========================
   fill("#D6EAF8");
-  stroke(100);
-  strokeWeight(1);
+  stroke(90);        
+  strokeWeight(3);
   rect(115, 140, 830, 390);
+  noStroke();
 
+stroke(130);       
+strokeWeight(2);
 fill(255, 255, 255, 35);
 for (let x = 130; x < 940; x += 20) {
   for (let y = 155; y < 520; y += 20) {
@@ -103,22 +106,31 @@ for (let x = 130; x < 940; x += 20) {
   // =========================
   // EXIT
   // =========================
-  fill(255, 0, 0);
-  noStroke();
-  rect(835, 140, 110, 75);
+  // GOAL
+fill(0, 200, 0);
+stroke(0, 255, 0);
+strokeWeight(3);
+
+rect(836.5, 141.5, 107, 72);
 
   fill(0);
   textStyle(NORMAL);
   textSize(34);
   textAlign(CENTER, CENTER);
-  text("Exit", 890, 177);
+  text("Goal", 890, 177);
 
 
   // =========================
   // STARTING AREA
   // =========================
-  fill(0, 255, 0);
-  rect(115, 440, 90, 90);
+ // STARTING AREA
+fill(200, 0, 0);
+stroke(255, 0, 0);
+strokeWeight(3);
+
+rect(116.5, 441.5, 87, 87);
+
+noStroke();
 
   
   if(dragging){
