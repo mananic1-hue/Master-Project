@@ -15,14 +15,17 @@ let deathSound;
 let victorySound;
 let gameStarted = false;
 let page = "game";
+let Background;
 
 function preload() {
   deathSound = loadSound("assets/Death.wav");
   victorySound = loadSound("assets/Victory.mp3");
+  Background = loadSound("assets/Background.mp3");
 }
 function setup() {
   createCanvas(1280, 670).parent("game-frame");
   mazeLayout();
+  Background.setVolume(0.25);
   
 }
 
@@ -342,8 +345,13 @@ if(!gameStarted) {
     if (d < 90) {
       gameStarted = true;
     }
+
+    if (!Background.isPlaying()) {
+      Background.loop();
+    }
+  
     return;
-  }
+}
 
   if (mouseInCircle(dragRadius)) {
     dragging = true;

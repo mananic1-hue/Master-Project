@@ -13,6 +13,9 @@ let fiveHundredYenImage;
 let canadianCoinImages = [];
 let victorySound;
 let dingSound;
+let backgroundMusic;
+let musicVolume = 0.5;
+let musicSliderDragging = false;
 let confetti = [];
 
 let stageNumber = 1;
@@ -53,8 +56,18 @@ function preload() {
   fiftyYenImage = loadImage('images/50 yen.png');
   oneHundredYenImage = loadImage('images/100 yen.png');
   fiveHundredYenImage = loadImage('images/500 yen.png');
+  canadianCoinImages = [
+    loadImage('images/canadapenny.png'),
+    loadImage('images/canadanickel.png'),
+    loadImage('images/canadadime.png'),
+    loadImage('images/canadaquarter.png'),
+    loadImage('images/canadahalfdollar.png'),
+    loadImage('images/canadaloonie.png'),
+    loadImage('images/canadatoonie.png')
+  ];
   victorySound = loadSound('sound effects/yay victory sound.mp3');
   dingSound = loadSound('sound effects/ding sound effect.mp3');
+  backgroundMusic = loadSound('sound effects/lnplusmusic-background-music-628850.mp3');
 }
 
 function setup() {
@@ -65,14 +78,6 @@ function setup() {
   if (!tutorialSeen) {
     localStorage.setItem('coinSortingTutorialSeen', 'true');
   }
-  canadianCoinImages = [
-    createCanadianCoinImage('5¢', '#a7adb1', '#f4f4ef'),
-    createCanadianCoinImage('10¢', '#aab0b4', '#f4f4ef'),
-    createCanadianCoinImage('25¢', '#b6bcc0', '#f4f4ef'),
-    createCanadianCoinImage('50¢', '#aeb4b6', '#f4f4ef'),
-    createCanadianCoinImage('$1', '#c8a448', '#fff2bf'),
-    createCanadianCoinImage('$2', '#c8a448', '#fff2bf', '#adb4b5')
-  ];
   confetti = Array.from({ length: 60 }, () => ({
     x: random(width),
     y: random(height),
@@ -89,6 +94,8 @@ function setup() {
       screen = 'victory';
     }
   });
+  window.addEventListener('beforeunload', stopBackgroundMusic);
+  startBackgroundMusic();
 }
 
 function draw() {
@@ -112,14 +119,18 @@ function draw() {
     drawMessage('Congratulations! 😊', '', []);
   } else if (screen === 'victory') {
     drawVictoryScreen();
-  } else if (screen === 'comingSoon') {
-    drawMessage('More stages coming soon!', 'You can restart this stage or come back when the next one is ready.', [
+  } else if (screen === 'endOfStages') {
+    drawMessage('You reached the end!', 'You completed all available stages.', [
       { label: 'Back', x: 520, action: 'back' }
     ]);
   }
 
   if (screen === 'celebrating' || screen === 'victory') {
     drawConfetti();
+  }
+
+  if (screen !== 'playing') {
+    drawMusicVolumeControl(780, 38, 130, 40);
   }
 }
 
@@ -129,7 +140,8 @@ function updateCursor() {
 
 function isPointerOverInteractiveArea() {
   if (screen === 'home') {
-    return isPointInButton(mouseX, mouseY, 52, 29, 160, 38) ||
+    return isMusicVolumeControlAt(mouseX, mouseY) ||
+      isPointInButton(mouseX, mouseY, 52, 29, 160, 38) ||
       isPointInButton(mouseX, mouseY, 1084, 29, 144, 38) ||
       isPointInButton(mouseX, mouseY, 235, 170, 810, 115) ||
       isPointInButton(mouseX, mouseY, 235, 300, 810, 115) ||
@@ -138,6 +150,10 @@ function isPointerOverInteractiveArea() {
   }
 
   if (screen === 'tutorial') {
+    if (isMusicVolumeControlAt(mouseX, mouseY)) {
+      return true;
+    }
+
     if (tutorialSolved) {
       return isPointInButton(mouseX, mouseY, 500, 548, 280, 56);
     }
@@ -149,6 +165,7 @@ function isPointerOverInteractiveArea() {
   }
 
   if (
+    isMusicVolumeControlAt(mouseX, mouseY) ||
     isPointInButton(mouseX, mouseY, 1098, 38, 126, 40) ||
     isPointInButton(mouseX, mouseY, 1000, 38, 88, 40)
   ) {
@@ -171,7 +188,7 @@ function isPointerOverInteractiveArea() {
     );
   }
 
-  return screen === 'comingSoon' &&
+  return screen === 'endOfStages' &&
     isPointInButton(mouseX, mouseY, 520, 378, 240, 58);
 }
 
@@ -200,6 +217,7 @@ function drawHome() {
   textSize(18);
   text('COIN CLUB', 240, 48);*/
   drawButton('Tutorial', 1084, 29, 144, 38, false);
+  drawMusicVolumeControl(916, 29, 154, 38);
 
   fill('#344737');
   textAlign(CENTER, CENTER);
@@ -232,7 +250,7 @@ function drawHome() {
     'Canada',
     'NORTH AMERICA',
     'Currency: Canadian dollar (CAD)',
-    ['Nickel', 'Dime', 'Quarter', '50-cent', 'Loonie', 'Toonie'],
+    ['Penny', 'Nickel', 'Dime', 'Quarter', '50-cent', 'Loonie', 'Toonie'],
     430
   );
 
@@ -285,6 +303,8 @@ function drawTutorial() {
   if (tutorialSolved) {
     drawButton('Continue  →', 500, 548, 280, 56, true);
   }
+
+  drawMusicVolumeControl(916, 29, 154, 38);
 }
 
 function drawTutorialValueBox(x, name, value, accent, isSorted) {
@@ -443,37 +463,6 @@ function drawCanadaFlag(x, y) {
   drawMapleLeaf(drawingContext, x + 46, y + 29, 0.75, '#bc343d');
 }
 
-function createCanadianCoinImage(denomination, outerColor, detailColor, innerColor) {
-  const coin = createGraphics(128, 128);
-  coin.clear();
-  coin.noStroke();
-  coin.fill(outerColor);
-  coin.ellipse(64, 64, 118, 118);
-
-  if (innerColor) {
-    coin.fill(innerColor);
-    coin.ellipse(64, 64, 76, 76);
-  }
-
-  coin.noFill();
-  coin.stroke(detailColor);
-  coin.strokeWeight(3);
-  coin.ellipse(64, 64, 105, 105);
-  coin.strokeWeight(1);
-  coin.ellipse(64, 64, 94, 94);
-
-  coin.noStroke();
-  coin.fill(detailColor);
-  coin.textAlign(CENTER, CENTER);
-  coin.textStyle(BOLD);
-  coin.textSize(12);
-  coin.text('CANADA', 64, 32);
-  drawMapleLeaf(coin.drawingContext, 64, 61, 0.9, detailColor);
-  coin.textSize(16);
-  coin.text(denomination, 64, 94);
-  return coin;
-}
-
 function drawMapleLeaf(context, x, y, scale, colorValue) {
   const points = [
     [0, -16], [4, -9], [11, -12], [9, -4],
@@ -532,6 +521,7 @@ function drawHeader() {
   textSize(13);
   text('STAGE ' + stageNumber, 985, 58);
 
+  drawMusicVolumeControl(780, 38, 130, 40);
   drawButton('Back', 1000, 38, 88, 40, false);
   drawButton('Home', 1098, 38, 126, 40, true);
 }
@@ -630,8 +620,9 @@ function loadStage(number) {
   draggedCoin = null;
 
   let countryId = selectedCountries[0] || 'US';
-  let coinCount = number === 1 ? 4 : number === 2 ? 5 : 6;
-  let coins = getCountryCoinSet(countryId).slice(0, coinCount);
+  let countryCoins = getCountryCoinSet(countryId);
+  let coinCount = Math.min(number + 3, countryCoins.length);
+  let coins = countryCoins.slice(0, coinCount);
   let definitions = {
     slots: coins.map((coin) => ({
       name: coin.slotName,
@@ -641,9 +632,9 @@ function loadStage(number) {
     coins
   };
 
-  let slotWidth = definitions.slots.length > 4 ? 185 : 220;
+  let slotWidth = definitions.slots.length > 6 ? 150 : definitions.slots.length > 4 ? 185 : 220;
   let slotHeight = 145;
-  let slotGap = definitions.slots.length > 4 ? 20 : 70;
+  let slotGap = definitions.slots.length > 6 ? 14 : definitions.slots.length > 4 ? 20 : 70;
   let totalSlotWidth = definitions.slots.length * slotWidth + (definitions.slots.length - 1) * slotGap;
   let firstSlotX = (width - totalSlotWidth) / 2;
   let slotOrder = shuffle(definitions.slots.map((_, index) => index));
@@ -682,12 +673,13 @@ function loadStage(number) {
 function getCountryCoinSet(countryId) {
   if (countryId === 'CA') {
     return [
-      { name: 'Canadian Nickel', slotName: 'NICKEL', value: '5 CENTS', image: canadianCoinImages[0], width: 80, height: 80, x: 365, y: 457, accent: '#98a4ad' },
-      { name: 'Canadian Dime', slotName: 'DIME', value: '10 CENTS', image: canadianCoinImages[1], width: 85, height: 85, x: 500, y: 452, accent: '#8799a6' },
-      { name: 'Canadian Quarter', slotName: 'QUARTER', value: '25 CENTS', image: canadianCoinImages[2], width: 90, height: 90, x: 645, y: 452, accent: '#718494' },
-      { name: 'Canadian 50 Cent Coin', slotName: '50 CENT COIN', value: '50 CENTS', image: canadianCoinImages[3], width: 95, height: 95, x: 800, y: 452, accent: '#8b969f' },
-      { name: 'Loonie', slotName: 'LOONIE', value: '1 DOLLAR', image: canadianCoinImages[4], width: 100, height: 100, x: 440, y: 452, accent: '#b49149' },
-      { name: 'Toonie', slotName: 'TOONIE', value: '2 DOLLARS', image: canadianCoinImages[5], width: 100, height: 100, x: 740, y: 452, accent: '#b97543' }
+      { name: 'Canadian Penny', slotName: 'PENNY', value: '1 CENT', image: canadianCoinImages[0], width: 80, height: 80, x: 365, y: 457, accent: '#b95d38' },
+      { name: 'Canadian Nickel', slotName: 'NICKEL', value: '5 CENTS', image: canadianCoinImages[1], width: 80, height: 80, x: 500, y: 457, accent: '#98a4ad' },
+      { name: 'Canadian Dime', slotName: 'DIME', value: '10 CENTS', image: canadianCoinImages[2], width: 85, height: 85, x: 645, y: 452, accent: '#8799a6' },
+      { name: 'Canadian Quarter', slotName: 'QUARTER', value: '25 CENTS', image: canadianCoinImages[3], width: 90, height: 90, x: 800, y: 452, accent: '#718494' },
+      { name: 'Canadian 50 Cent Coin', slotName: '50 CENT COIN', value: '50 CENTS', image: canadianCoinImages[4], width: 95, height: 95, x: 440, y: 452, accent: '#8b969f' },
+      { name: 'Loonie', slotName: 'LOONIE', value: '1 DOLLAR', image: canadianCoinImages[5], width: 100, height: 100, x: 580, y: 452, accent: '#b49149' },
+      { name: 'Toonie', slotName: 'TOONIE', value: '2 DOLLARS', image: canadianCoinImages[6], width: 100, height: 100, x: 740, y: 452, accent: '#b97543' }
     ];
   }
 
@@ -715,6 +707,14 @@ function getCountryCoinSet(countryId) {
 function mousePressed() {
   userStartAudio();
 
+  if (isMusicVolumeControlAt(mouseX, mouseY)) {
+    musicSliderDragging = true;
+    updateMusicVolume(mouseX);
+    return;
+  }
+
+  startBackgroundMusic();
+
   if (screen === 'tutorial') {
     if (tutorialSolved && isPointInButton(mouseX, mouseY, 500, 548, 280, 56)) {
       screen = 'home';
@@ -734,7 +734,7 @@ function mousePressed() {
 
   if (screen === 'home') {
     if (isPointInButton(mouseX, mouseY, 52, 29, 160, 38)) {
-      window.location.assign('../index.html');
+      exitCoinSortingGame();
     } else if (isPointInButton(mouseX, mouseY, 1084, 29, 144, 38)) {
       resetTutorial();
       screen = 'tutorial';
@@ -754,7 +754,7 @@ function mousePressed() {
   }
 
   if (isPointInButton(mouseX, mouseY, 1098, 38, 126, 40)) {
-    window.location.assign('../index.html');
+    exitCoinSortingGame();
     return;
   }
 
@@ -770,10 +770,10 @@ function mousePressed() {
           loadStage(stageNumber);
         } else if (button.action === 'back') {
           loadStage(stageNumber - 1);
-        } else if (stageNumber < 3) {
+        } else if (stageNumber < getCountryCoinSet(selectedCountries[0] || 'US').length - 3) {
           loadStage(stageNumber + 1);
         } else {
-          screen = 'comingSoon';
+          screen = 'endOfStages';
         }
         break;
       }
@@ -781,7 +781,7 @@ function mousePressed() {
     return;
   }
 
-  if (screen === 'comingSoon') {
+  if (screen === 'endOfStages') {
     if (isPointInButton(mouseX, mouseY, 520, 378, 240, 58)) {
       screen = 'victory';
     }
@@ -827,6 +827,11 @@ function returnToPreviousStage() {
 }
 
 function mouseDragged() {
+  if (musicSliderDragging) {
+    updateMusicVolume(mouseX);
+    return;
+  }
+
   if (tutorialCoinDragging && screen === 'tutorial') {
     tutorialCoinX = mouseX - tutorialDragOffsetX;
     tutorialCoinY = mouseY - tutorialDragOffsetY;
@@ -844,6 +849,12 @@ function mouseMoved() {
 }
 
 function mouseReleased() {
+  if (musicSliderDragging) {
+    updateMusicVolume(mouseX);
+    musicSliderDragging = false;
+    return;
+  }
+
   if (tutorialCoinDragging && screen === 'tutorial') {
     tutorialCoinDragging = false;
     const coinCenterX = tutorialCoinX + tutorialCoinSize / 2;
@@ -987,6 +998,76 @@ function drawMessage(title, message, buttons) {
     let button = buttons[i];
     drawButton(button.label, button.x, 378, button.width || 240, 58, button.label === 'Next Stage');
   }
+}
+
+function drawMusicVolumeControl(x, y, controlWidth, controlHeight) {
+  const trackX = x + 42;
+  const trackY = y + controlHeight / 2;
+  const trackWidth = controlWidth - 80;
+  const knobX = trackX + trackWidth * musicVolume;
+
+  fill('#fffefa');
+  stroke('#a0b1c5');
+  strokeWeight(1);
+  rect(x, y, controlWidth, controlHeight, 10);
+  noStroke();
+
+  fill('#53644f');
+  textAlign(LEFT, CENTER);
+  textStyle(BOLD);
+  textSize(9);
+  text('MUSIC', x + 5, trackY);
+
+  stroke('#c3ccd5');
+  strokeWeight(4);
+  line(trackX, trackY, trackX + trackWidth, trackY);
+  stroke('#3571b8');
+  line(trackX, trackY, knobX, trackY);
+
+  noStroke();
+  fill('#3571b8');
+  ellipse(knobX, trackY, 11, 11);
+
+  fill('#53644f');
+  textAlign(RIGHT, CENTER);
+  textStyle(BOLD);
+  textSize(9);
+  text(Math.round(musicVolume * 100) + '%', x + controlWidth - 5, trackY);
+}
+
+function isMusicVolumeControlAt(x, y) {
+  const isHomeScreen = screen === 'home' || screen === 'tutorial';
+  return isHomeScreen
+    ? isPointInButton(x, y, 916, 29, 154, 38)
+    : isPointInButton(x, y, 780, 38, 130, 40);
+}
+
+function updateMusicVolume(x) {
+  const isHomeScreen = screen === 'home' || screen === 'tutorial';
+  const controlX = isHomeScreen ? 916 : 780;
+  const controlWidth = isHomeScreen ? 154 : 130;
+  const trackX = controlX + 42;
+  const trackWidth = controlWidth - 80;
+  musicVolume = constrain((x - trackX) / trackWidth, 0, 1);
+  backgroundMusic.setVolume(musicVolume);
+}
+
+function startBackgroundMusic() {
+  backgroundMusic.setVolume(musicVolume);
+  if (!backgroundMusic.isPlaying()) {
+    backgroundMusic.loop();
+  }
+}
+
+function stopBackgroundMusic() {
+  if (backgroundMusic && backgroundMusic.isPlaying()) {
+    backgroundMusic.stop();
+  }
+}
+
+function exitCoinSortingGame() {
+  stopBackgroundMusic();
+  window.location.assign('../index.html');
 }
 
 function drawButton(label, x, y, buttonWidth, buttonHeight, primary) {
