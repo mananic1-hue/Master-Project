@@ -1197,6 +1197,20 @@ function drawAppearanceScreen() {
     }
   );
 
+  drawButton(
+    915,
+    350,
+    240,
+    56,
+    "Reset to blue style",
+    "resetAppearanceStyle",
+    {
+      bg: "#FFFFFF",
+      fg: "#111111",
+      size: 18
+    }
+  );
+
   noStroke();
   fill(palette.secondaryText);
   textSize(16);
@@ -3531,6 +3545,12 @@ function handleAction(action, data) {
 
     case "toggleHighContrast":
       highContrastEnabled = !highContrastEnabled;
+      saveAppearanceSettings();
+      break;
+
+    case "resetAppearanceStyle":
+      selectedColorTheme = "classic";
+      highContrastEnabled = false;
       saveAppearanceSettings();
       break;
 
