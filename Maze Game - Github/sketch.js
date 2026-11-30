@@ -14,6 +14,7 @@ let victorySoundPlayed = false;
 let deathSound;
 let victorySound;
 let gameStarted = false;
+let page = "game";
 
 function preload() {
   deathSound = loadSound("assets/Death.wav");
@@ -26,6 +27,11 @@ function setup() {
 }
 
 function draw() {
+   if (page === "info") {
+    infoScreen();
+    return;
+  }
+  
    background(232, 240, 248);
 
   drawHeader();
@@ -48,22 +54,25 @@ function draw() {
   // =========================
   fill(79, 73, 73);
   noStroke();
-  rect(475, 10, 300, 60, 10);
+  rect(380, 15, 300, 60, 10);
 
   fill(255);
   textAlign(CENTER, CENTER);
   textSize(32);
   textStyle(BOLD);
-  text("Maze Game", 625, 40);
+  text("Maze Game", 530, 45);
 
   // =========================
   // MAZE BACKGROUND
   // =========================
   fill("#D6EAF8");
-  stroke(100);
-  strokeWeight(1);
+  stroke(90);        
+  strokeWeight(3);
   rect(115, 140, 830, 390);
+  noStroke();
 
+stroke(130);       
+strokeWeight(2);
 fill(255, 255, 255, 35);
 for (let x = 130; x < 940; x += 20) {
   for (let y = 155; y < 520; y += 20) {
@@ -97,22 +106,31 @@ for (let x = 130; x < 940; x += 20) {
   // =========================
   // EXIT
   // =========================
-  fill(255, 0, 0);
-  noStroke();
-  rect(835, 140, 110, 75);
+  // GOAL
+fill(0, 200, 0);
+stroke(0, 255, 0);
+strokeWeight(3);
+
+rect(836.5, 141.5, 107, 72);
 
   fill(0);
   textStyle(NORMAL);
   textSize(34);
   textAlign(CENTER, CENTER);
-  text("Exit", 890, 177);
+  text("Goal", 890, 177);
 
 
   // =========================
   // STARTING AREA
   // =========================
-  fill(0, 255, 0);
-  rect(115, 440, 90, 90);
+ // STARTING AREA
+fill(200, 0, 0);
+stroke(255, 0, 0);
+strokeWeight(3);
+
+rect(116.5, 441.5, 87, 87);
+
+noStroke();
 
   
   if(dragging){
@@ -221,14 +239,16 @@ if(!gameStarted){
   startScreen();
 }
 
-fill(79, 73, 73);
+fill(90);
+stroke(0, 255, 0);          
+strokeWeight(3);     
+rect(1025, 550, 100, 50);
 noStroke();
-rect(1050, 800, 100, 50);
 
-fill(255);
+fill(0, 255, 0);
 textAlign(CENTER, CENTER);
-textSize(22);
-text("Info", 1100, 40);
+textSize(27);
+text("Info", 1075, 575);
 }
 
 function mouseInCircle(radius) {
@@ -261,6 +281,28 @@ function mouseInCircle(radius) {
     return;
   }
 
+  if (
+    mouseX >= 1025 &&
+    mouseX <= 1125 &&
+    mouseY >= 550 &&
+    mouseY <= 600
+  ) {
+    page = "info";
+    return;
+  }
+  // =========================
+  // BACK BUTTON - INFO SCREEN
+  // =========================
+  if (
+    page === "info" &&
+    mouseX >= 75 &&
+    mouseX <= 175 &&
+    mouseY >= 550 &&
+    mouseY <= 600
+  ) {
+    page = "game";
+    return;
+  }
   // Your existing code continues below
   if (death){
     let d = dist(mouseX, mouseY, 520, 410);
@@ -672,4 +714,85 @@ function drawHeader() {
   rect(x, y, w, h);
 }
 
+function infoScreen() {
+  background(232, 240, 248);
+
+  // =========================
+  // HEADER
+  // =========================
+  drawHeader();
+
+  // =========================
+  // TITLE
+  // =========================
+  fill(79, 73, 73);
+  noStroke();
+  rect(475, 95, 300, 60);
+
+  fill(255);
+  textAlign(CENTER, CENTER);
+  textStyle(NORMAL);
+  textSize(32);
+  text("Information", 625, 125);
+
+
+  // =====================================
+  // LEFT BOX - HOW TO PLAY
+  // =====================================
+  fill(90);
+  noStroke();
+  rect(120, 200, 480, 300, 10);
+
+  // Left title
+  fill(100, 200, 230);
+  textSize(30);
+  text("How to Play", 360, 245);
+
+  // Instructions
+  fill(255);
+  textSize(21);
+  text("Drag the emoji through the maze.", 360, 305);
+  text("Avoid touching the walls.", 360, 355);
+  text("Reach the red exit to win!", 360, 405);
+
+
+  // =====================================
+  // RIGHT BOX - WHAT THIS PRACTICES
+  // =====================================
+  fill(90);
+  noStroke();
+  rect(650, 200, 480, 300, 10);
+
+  // Right title
+  fill(100, 200, 230);
+  textSize(30);
+  text("Stroke Rehabilitation", 890, 245);
+
+  fill(255);
+  textSize(21);
+  textAlign(LEFT, CENTER);
+
+  // Heading
+  text("Works:", 700, 305);
+
+  // List underneath
+  text("• Hand-Eye Coordination", 740, 345);
+  text("• Fine Motor Control", 740, 385);
+  text("• Spatial Awareness", 740, 425);
+
+
+
+  // =========================
+  // BACK BUTTON
+  // =========================
+  fill(90);
+  stroke(0, 255, 0);          
+  strokeWeight(3);     
+  rect(75, 570, 100, 50);
+  noStroke();
+
+  fill(0, 255, 0);
+  textSize(27);
+  text("Back", 95, 595);
+}
 
