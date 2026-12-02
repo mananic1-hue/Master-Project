@@ -369,23 +369,54 @@ function mouseReleased() {
   dragging = false;
 }
 
-function wallCollision(){
+function wallCollision() {
 
+  // Check walls first
   for (let i = 0; i < walls.length; i++) {
-    if(collideRectCircle(walls[i][0], walls[i][1], walls[i][2], walls[i][3], emojiX, emojiY, dragRadius*2) || emojiX - dragRadius < 115 || emojiX + dragRadius > 945 || emojiY - dragRadius < 140 || emojiY + dragRadius > 530){
-      death = true;
-    }
 
-    if(collideRectCircle(835, 140, 110, 75, emojiX, emojiY, dragRadius*2)){
-      exit = true;
+    if (
+      collideRectCircle(
+        walls[i][0],
+        walls[i][1],
+        walls[i][2],
+        walls[i][3],
+        emojiX,
+        emojiY,
+        dragRadius * 2
+      ) ||
+      emojiX - dragRadius < 115 ||
+      emojiX + dragRadius > 945 ||
+      emojiY - dragRadius < 140 ||
+      emojiY + dragRadius > 530
+    ) {
+
+      // Player died
+      death = true;
+      exit = false;
       dragging = false;
-    }
-    
-    if(death){
       deathCounter++;
-      dragging = false;
-      break;
+
+      return; // IMPORTANT: stop checking immediately
     }
+  }
+
+  // Only check goal if player did NOT die
+  if (
+    collideRectCircle(
+      835,
+      140,
+      110,
+      75,
+      emojiX,
+      emojiY,
+      dragRadius * 2
+    )
+  ) {
+    exit = true;
+    death = false;
+    dragging = false;
+
+    return;
   }
 }
 
